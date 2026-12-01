@@ -36,14 +36,14 @@
             <!-- Right: chart -->
             <section class="lg:col-span-10">
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-                    <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between gap-4">
+                    <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-4">
                         <div>
                             <h2 class="text-sm font-semibold text-gray-800" x-text="title"></h2>
                             <p class="text-xs text-gray-500" x-text="description"></p>
                         </div>
 
                         <template x-if="title">
-                            <div class="flex items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-3">
                                 <template x-if="availableLanguages.length > 0">
                                     <div class="flex items-center gap-2">
                                         <select id="language-select" x-model="selectedLanguage"
@@ -77,6 +77,10 @@
                                     class="inline-flex items-center rounded-md border border-green-700 bg-white px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-700 hover:text-white">
                                     <i class='bx bxs-file-export px-1'></i> Export
                                 </button>
+                                {% if perms.projects.add_formdata or perms.projects.change_formdata %}
+                                <a :href="`/projects/forms/${activeFormId}/data/import`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
+                                <a :href="`/projects/forms/${activeFormId}/data/import/template?format=xlsx`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-download" aria-hidden="true"></i> Template</a>
+                                {% endif %}
                             </div>
                         </template>
                     </div>
