@@ -1,0 +1,19 @@
+<section class="mt-6 border-t border-gray-200 pt-5" x-data="prevalenceSettings" data-preview-url="{% url 'projects:form-prevalence-fields' prevalence_project_id %}">
+    {{ form.prevalence_options|json_script:'prevalence-fields-initial' }}
+    {{ form.prevalence_initial|json_script:'prevalence-settings-initial' }}
+    <label class="inline-flex items-center gap-2 text-sm font-medium text-gray-800">{{ form.enable_prevalence }} {{ form.enable_prevalence.label }}</label>
+    <fieldset x-cloak x-show="enabled" :disabled="!enabled" class="mt-4 grid min-w-0 gap-4 md:grid-cols-2">
+        <div><label for="prevalence-location" class="mb-1 block text-xs font-medium">District/region field</label><select id="prevalence-location" name="prevalence_location_field" x-model="locationField" :required="enabled" class="w-full max-w-full rounded border border-gray-300 p-2 text-sm"><option value="">Not selected</option><template x-for="field in choices.locations" :key="field.name"><option :value="field.name" :selected="locationField === field.name" x-text="field.label"></option></template></select>{{ form.prevalence_location_field.errors }}</div>
+        <div><label for="prevalence-result" class="mb-1 block text-xs font-medium">Test-result field</label><select id="prevalence-result" name="prevalence_result_field" x-model="resultField" @change="positive = ''; negative = ''; doubtful = ''" :required="enabled" class="w-full max-w-full rounded border border-gray-300 p-2 text-sm"><option value="">Not selected</option><template x-for="field in choices.results" :key="field.name"><option :value="field.name" :selected="resultField === field.name" x-text="field.label"></option></template></select>{{ form.prevalence_result_field.errors }}</div>
+        <template x-for="item in resultControls" :key="item.name">
+            <div class="min-w-0"><label :for="'prevalence-' + item.name" class="mb-1 block text-xs font-medium" x-text="item.label"></label>
+                <template x-if="resultOptions.length"><select :id="'prevalence-' + item.name" :name="'prevalence_' + item.name" :required="enabled && item.name !== 'doubtful'" :value="$data[item.name]" @change="$data[item.name] = $event.target.value" class="w-full max-w-full rounded border border-gray-300 p-2 text-sm"><option value="">Not selected</option><template x-for="option in resultOptions" :key="option.value"><option :value="option.value" :selected="$data[item.name] === option.value" x-text="option.label"></option></template></select></template>
+                <template x-if="!resultOptions.length"><input type="text" :id="'prevalence-' + item.name" :name="'prevalence_' + item.name" maxlength="200" :required="enabled && item.name !== 'doubtful'" :value="$data[item.name]" @input="$data[item.name] = $event.target.value" class="w-full max-w-full rounded border border-gray-300 p-2 text-sm"></template>
+            </div>
+        </template>
+        <div><label for="prevalence-unit" class="mb-1 block text-xs font-medium">Animal/sample ID field (optional)</label><select id="prevalence-unit" name="prevalence_unit_field" x-model="unitField" class="w-full max-w-full rounded border border-gray-300 p-2 text-sm"><option value="">Each submission is one test</option><template x-for="field in choices.units" :key="field.name"><option :value="field.name" :selected="unitField === field.name" x-text="field.label"></option></template></select>{{ form.prevalence_unit_field.errors }}</div>
+        <p class="text-xs text-gray-500 md:col-span-2">Doubtful, blank and unrecognized results are excluded. When an ID field is selected, the latest submission per ID is used; records without an ID are excluded.</p>
+        <p x-show="loading" role="status" class="text-xs text-gray-500 md:col-span-2">Reading form definition...</p>
+        <p x-cloak x-show="error" x-text="error" role="alert" class="text-xs text-red-700 md:col-span-2"></p>
+    </fieldset>
+</section>

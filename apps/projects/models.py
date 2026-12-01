@@ -252,6 +252,8 @@ class FormDefinition(models.Model):
         help_text="Groups with access to this form ",
     )
     allow_ohkr = models.BooleanField(default=False)
+    enable_prevalence = models.BooleanField(default=False, verbose_name="Enable prevalence analysis")
+    prevalence_config = models.JSONField(default=dict, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

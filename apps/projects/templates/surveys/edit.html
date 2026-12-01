@@ -119,8 +119,9 @@
                             </div>
                         </div>
 
-                        <div class="flex justify-end space-x-2 pt-2">
-                            <div class="space-x-1 px-1">
+                        {% include 'surveys/prevalence_settings.html' with prevalence_project_id=survey.project_id %}
+                        <div class="flex justify-end pt-5">
+                            <div class="flex w-full flex-wrap items-center justify-end gap-2">
                                 <a href="{% url 'projects:forms' survey.project.pk %}"
                                     class="bg-white hover:bg-red-600 text-red-600 hover:text-white border border-red-600 text-sm py-2 px-4 rounded-md">
                                     Cancel
@@ -147,6 +148,7 @@
 {% endblock %}
 
 {% block extra-js %}
+<script src="{% static 'js/surveys/prevalence_settings.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     $(document).ready(function () {
