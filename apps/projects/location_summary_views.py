@@ -1,3 +1,5 @@
+"""Location reports with saved defaults and URL-based display filters."""
+
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.exceptions import ValidationError
 from django.http import Http404
@@ -32,6 +34,11 @@ class FormLocationSummaryView(LoginRequiredMixin, PermissionRequiredMixin, Templ
         mode = self.request.GET.get("mode", "prevalence" if form.enable_prevalence else "distribution")
         if mode not in {"distribution", "prevalence"}:
             raise Http404("Analysis mode not found")
+        measure = self.request.GET.get("measure", "percentage")
+        if measure not in {"percentage", "count"}:
+            raise Http404("Measure not found")
+        if mode == "prevalence":
+            measure = "percentage"
         mapping, configuration_error = None, ""
         if mode == "prevalence":
             try:
@@ -43,7 +50,8 @@ class FormLocationSummaryView(LoginRequiredMixin, PermissionRequiredMixin, Templ
             "title": f"{form.title} - Location Summary", "form": form,
             "location_fields": fields, "selected_field": field, "summary": summary,
             "analysis_mode": mode, "configuration_error": configuration_error,
-            "result_configuration": {"mode": mode},
+            "result_configuration": {"mode": mode, "measure": measure},
+            "selected_measure": measure,
             "can_configure_prevalence": self.request.user.has_perm("projects.change_formdefinition"),
             "breadcrumbs": [
                 {"name": "Projects", "url": reverse("projects:lists")},

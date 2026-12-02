@@ -2,7 +2,7 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('locationSummary', () => ({
         measure: 'percentage', loading: true, error: '', legend: [], selectedId: '',
         summary: {rows: [], counts: {}, total: 0, mapped: 0, axis_max: 100},
-        analysisMode: 'distribution',
+        analysisMode: 'distribution', filterMeasure: 'percentage', applyingFilters: false,
         colors: ['#fff3d4', '#fed7a0', '#fdb36d', '#f97316', '#c2410c', '#7c2d12'],
         format(value) { return Number(value).toFixed(1); },
         percentage(count) { return this.summary.total ? count * 100 / this.summary.total : 0; },
@@ -29,6 +29,11 @@ document.addEventListener('alpine:init', () => {
             const configurationElement = document.getElementById('location-result-config');
             const configuration = configurationElement ? JSON.parse(configurationElement.textContent) || {} : {};
             this.analysisMode = configuration.mode || 'distribution';
+            this.measure = configuration.measure || 'percentage';
+            this.filterMeasure = this.measure;
+            this.$watch('analysisMode', mode => { if (mode === 'prevalence') this.filterMeasure = 'percentage'; });
+            this._pageShow = () => { this.applyingFilters = false; };
+            window.addEventListener('pageshow', this._pageShow);
             const element = document.getElementById('location-summary-data');
             if (!element) { this.loading = false; return; }
             this.summary = JSON.parse(element.textContent);
@@ -48,7 +53,7 @@ document.addEventListener('alpine:init', () => {
                 const style = feature => {
                     const id = feature.properties.shapeID;
                     const count = this.summary.counts[id] || 0;
-                    return {color: id === this.selectedId ? '#15803d' : count ? '#253746' : '#9aabba', weight: id === this.selectedId ? 3 : count ? 1.2 : 0.6, fillColor: this.colorFor(count, this.summary.values?.[id]), fillOpacity: count ? 0.8 : 0.35};
+                    return {color: id === this.selectedId ? '#991b1b' : count ? '#374151' : '#9ca3af', weight: id === this.selectedId ? 3 : count ? 1.2 : 0.6, fillColor: this.colorFor(count, this.summary.values?.[id]), fillOpacity: count ? 0.8 : 0.35};
                 };
                 const fit = bounds => map.fitBounds(bounds, {padding: [28, 28], maxZoom: 10});
                 this.focusCountry = () => { this.selectedId = ''; layer.setStyle(style); fit(layer.getBounds()); };
@@ -101,6 +106,6 @@ document.addEventListener('alpine:init', () => {
             } finally { this.loading = false; }
         },
         renderMap() {}, focusCountry() {}, focusStudyArea() {}, focusLocation() {},
-        destroy() { this._resizeObserver?.disconnect(); this._cleanup?.(); },
+        destroy() { this._resizeObserver?.disconnect(); this._cleanup?.(); window.removeEventListener('pageshow', this._pageShow); },
     }));
 });

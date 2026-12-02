@@ -166,6 +166,29 @@ class FormLocationSummaryTests(TestCase):
         self.assertNotIn("form_data", response.context["summary"])
         self.assertEqual(self.client.get(self.url, {"field": "not-a-field"}).status_code, 404)
 
+    def test_platform_title_is_not_duplicated_and_filters_share_one_form(self):
+        response = self.client.get(self.url, {"mode": "distribution", "field": "region", "measure": "count"})
+        html = response.content.decode()
+        self.assertEqual(html.count(f"{self.form.title} - Location Summary"), 1)
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertEqual(response.context["result_configuration"], {"mode": "distribution", "measure": "count"})
+        self.assertEqual(response.context["selected_field"]["name"], "region")
+        self.assertContains(response, 'name="measure"')
+        self.assertContains(response, "Apply filters")
+        self.assertContains(response, 'aria-label="Reset filters"')
+        self.assertNotContains(response, "Region (Region)")
+        self.assertEqual(self.client.get(self.url, {"measure": "invalid"}).status_code, 404)
+
+    def test_prevalence_filters_reset_to_saved_defaults_and_force_percentage(self):
+        self.form.enable_prevalence = True
+        self.form.prevalence_config = {"location_field": "region", "result_field": "lab_result", "positive": "P", "negative": "N"}
+        self.form.save()
+        response = self.client.get(self.url, {"mode": "prevalence", "measure": "count"})
+        self.assertEqual(response.context["selected_measure"], "percentage")
+        reset = self.client.get(self.url)
+        self.assertEqual(reset.context["result_configuration"], {"mode": "prevalence", "measure": "percentage"})
+        self.assertEqual(reset.context["selected_field"]["name"], "region")
+
     def test_empty_states(self):
         self.assertContains(self.client.get(self.url), "No submissions yet")
         self.form.form_defn = self.definition([{"name": "age", "type": "integer"}])

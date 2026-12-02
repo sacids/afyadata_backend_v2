@@ -3,22 +3,22 @@
 {% block extra-css %}<link rel="stylesheet" href="{% static 'css/location_summary.css' %}">{% endblock %}
 {% block content %}
 <main class="location-summary" x-data="locationSummary">
-    <header class="location-summary-header">
-        <div><p class="location-summary-eyebrow">{{ form.project.title }}</p><h1>{{ form.title }} - Location Summary</h1></div>
+    <div class="location-summary-actions">
         <a href="{% url 'projects:data' form.project_id %}" class="location-summary-command"><i class="bx bx-arrow-back" aria-hidden="true"></i> Back to Data</a>
-    </header>
-    {% if selected_field %}
-    <div class="location-summary-filters">
-        <form method="get">
-            <div><label for="analysis-mode">Analysis</label><select id="analysis-mode" name="mode" x-model="analysisMode"><option value="distribution">Submission distribution</option><option value="prevalence" {% if not form.enable_prevalence %}disabled{% endif %}>Test-result prevalence{% if not form.enable_prevalence %} (not enabled){% endif %}</option></select></div>
-            <div><label for="location-field">Location Field</label><select id="location-field" name="field">
-                {% for field in location_fields %}<option value="{{ field.name }}" {% if selected_field.name == field.name %}selected{% endif %}>{{ field.label }} ({{ field.level|title }})</option>{% endfor %}
-            </select></div>
-            <button class="location-summary-command location-summary-apply"><i class="bx bx-refresh" aria-hidden="true"></i> Apply</button>
-        </form>
-        {% if summary %}<div><label for="map-measure">Measure</label><select id="map-measure" x-model="measure" @change="renderMap()"><option value="percentage">{% if summary.mode == 'prevalence' %}Prevalence (%){% else %}Share of Submissions (%){% endif %}</option>{% if summary.mode != 'prevalence' %}<option value="count">Submissions</option>{% endif %}</select></div>{% endif %}
+        {% if can_configure_prevalence %}<a href="{% url 'projects:edit-form' form.pk %}" class="location-summary-command" title="Prevalence settings"><i class="bx bx-cog" aria-hidden="true"></i> Prevalence settings</a>{% endif %}
     </div>
-    {% if can_configure_prevalence %}<p class="location-summary-footnote"><a href="{% url 'projects:edit-form' form.pk %}">Prevalence settings</a></p>{% endif %}
+    {% if selected_field %}
+    <section class="location-summary-filters" aria-labelledby="location-filters-heading">
+        <h2 id="location-filters-heading"><i class="bx bx-filter-alt" aria-hidden="true"></i> Filters</h2>
+        <form method="get" @submit="applyingFilters = true" :aria-busy="applyingFilters">
+            <div><label for="analysis-mode">Analysis</label><select id="analysis-mode" name="mode" x-model="analysisMode"><option value="distribution">Submission distribution</option><option value="prevalence" {% if not form.enable_prevalence %}disabled{% endif %}>Test-result prevalence{% if not form.enable_prevalence %} (not enabled){% endif %}</option></select></div>
+            <div><label for="location-field">Group by location</label><select id="location-field" name="field">
+                {% for field in location_fields %}<option value="{{ field.name }}" {% if selected_field.name == field.name %}selected{% endif %}>{{ field.label }}</option>{% endfor %}
+            </select></div>
+            <div><label for="map-measure">Measure</label><select id="map-measure" name="measure" x-model="filterMeasure"><option value="percentage" {% if selected_measure == 'percentage' %}selected{% endif %} x-text="analysisMode === 'prevalence' ? 'Prevalence (%)' : 'Share of submissions (%)'">{% if analysis_mode == 'prevalence' %}Prevalence (%){% else %}Share of submissions (%){% endif %}</option><option value="count" {% if selected_measure == 'count' %}selected{% endif %} :disabled="analysisMode === 'prevalence'" x-show="analysisMode !== 'prevalence'">Submission count</option></select></div>
+            <div class="location-filter-commands"><button class="location-summary-command location-summary-apply" :disabled="applyingFilters"><i :class="applyingFilters ? 'bx bx-loader-alt bx-spin' : 'bx bx-check'" aria-hidden="true"></i> Apply filters</button><a href="{% url 'projects:form-data-location-summary' form.pk %}" class="location-filter-reset" aria-label="Reset filters" title="Reset filters"><i class="bx bx-reset" aria-hidden="true"></i></a></div>
+        </form>
+    </section>
     {% if summary %}
     <dl class="location-summary-metrics">
         {% if summary.mode == 'prevalence' %}
@@ -73,9 +73,11 @@
             <p class="location-ranking-method">95% Wilson binomial intervals{% if summary.mode == 'prevalence' %} for positive / (positive + negative). {% if summary.unit_field %}The latest submission per animal/sample ID is used.{% else %}Each submission counts as one test; repeated animals are not deduplicated.{% endif %} Survey weights are not applied.{% else %} describe submission shares; they are not survey-adjusted disease estimates.{% endif %}</p>
         </section>
     </div>
+    <details class="location-report-notes"><summary><i class="bx bx-chevron-down" aria-hidden="true"></i> Data notes &amp; sources</summary>
     <p class="location-summary-footnote">{% if summary.mode == 'prevalence' %}{{ summary.total|intcomma }} submissions &middot; Negative {{ summary.negative|intcomma }} &middot; Doubtful {{ summary.doubtful|intcomma }} &middot; Blank/unrecognized {{ summary.excluded|intcomma }}. Doubtful and blank/unrecognized results are excluded from tested denominators. Tested records with missing location: {{ summary.missing|intcomma }}; unmatched location: {{ summary.unmatched|intcomma }}. Pooled prevalence includes those tests; location estimates use each location's own denominator.{% else %}Percentages use all {{ summary.total|intcomma }} submissions, including missing and unmatched locations. These are submission distributions, not disease prevalence.{% endif %}</p>
     <p class="location-summary-footnote">Boundaries: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener noreferrer">geoBoundaries</a> / Tanzania NBS{% if selected_field.level == 'district' %} / UN OCHA (2021, CC BY 3.0 IGO){% else %} (2019, CC BY 4.0){% endif %}. Some newer councils may not match these boundaries. <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm" target="_blank" rel="noopener noreferrer">Interval method</a>.</p>
     {% if summary.unit_field %}<p class="location-summary-footnote">Latest test per {{ summary.unit_field }} &middot; Older submissions excluded: {{ summary.duplicate_units|intcomma }} &middot; Missing ID excluded: {{ summary.unit_missing|intcomma }}.</p>{% endif %}
+    </details>
     {{ summary|json_script:'location-summary-data' }}
     <div id="location-summary-config" data-boundary-url="{% static summary.boundary_file %}" hidden></div>
     {% else %}<p role="alert" class="location-summary-notice">{{ configuration_error }}</p>{% endif %}
