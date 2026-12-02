@@ -221,7 +221,7 @@ class DatasetImportFlowTests(TestCase):
         batch_url = response.url
         response = self.client.post(batch_url, {"action": "validate", "mode": "create", "match_field": "uuid", "date_format": "%Y-%m-%d", "map_farm_code": "0", "map_count": "1"})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Confirm 1 Rows")
+        self.assertContains(response, "Import 1 row")
         self.assertEqual(FormData.objects.count(), 0)
         batch = FormDataImportBatch.objects.get()
         response = self.client.post(batch_url, {"action": "confirm", "confirmation_token": batch.configuration["confirmation_token"]})
@@ -239,3 +239,26 @@ class DatasetImportFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         response = self.client.post(response.url, {"action": "validate", "mode": "update", "match_field": "farm_code", "date_format": "%Y-%m-%d", "map_farm_code": "0", "map_count": "1"})
         self.assertEqual(response.status_code, 403)
+
+    def test_import_ui_progress_and_zero_index_mapping(self):
+        response = self.client.get(reverse("projects:form-data-import", args=[self.form.pk]))
+        self.assertEqual(response.context["stage"], 1)
+        self.assertContains(response, "Form template")
+        batch = self.batch([["F01", "3"]], self.configuration({"farm_code": 0, "count": 1}))
+        response = self.client.get(reverse("projects:form-data-import-batch", args=[self.form.pk, batch.pk]))
+        self.assertEqual(response.context["stage"], 2)
+        self.assertEqual(response.context["mapping_ui"]["mapping"]["farm_code"], "0")
+        self.assertEqual(response.context["columns"][0]["sample"], "F01")
+        self.assertContains(response, "Source sample")
+
+    def test_import_ui_uses_production_manifest_assets(self):
+        import tempfile
+        from django.contrib.staticfiles.storage import staticfiles_storage
+        from django.core.management import call_command
+        from django.test import override_settings
+        with tempfile.TemporaryDirectory() as directory:
+            with override_settings(DEBUG=False, STATIC_ROOT=directory, STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"}}):
+                call_command("collectstatic", interactive=False, verbosity=0)
+                response = self.client.get(reverse("projects:form-data-import", args=[self.form.pk]))
+                for name in ["css/dataset_import.css", "js/surveys/dataset_import.js"]:
+                    self.assertContains(response, staticfiles_storage.url(name))

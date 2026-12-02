@@ -1,3 +1,5 @@
+"""Dataset upload, mapping, validation preview and confirmation views."""
+
 import csv
 from datetime import timedelta
 import io
@@ -15,7 +17,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 from django.views import View
 
-from .dataset_import_service import DatasetImportError, FormDatasetImporter, csv_safe, definition_hash, read_dataset
+from .dataset_import_service import MAX_BYTES, MAX_COLUMNS, MAX_ROWS, DatasetImportError, FormDatasetImporter, csv_safe, definition_hash, read_dataset
 from .models import FormDataImportBatch
 from .web_form_views import get_accessible_web_form_or_404
 
@@ -64,10 +66,19 @@ class FormDatasetImportView(LoginRequiredMixin, View):
                 "parent": item["parent"].title if item["parent"] else "",
                 "values": [{"label": importer.by_name[name]["label"] if name in importer.by_name else name, "value": value} for name, value in item["data"].items()][:6],
             })
+        mapping_rows = [{**field, "selected": mapping.get(field["name"])} for field in importer.targets]
+        stage = 4 if batch and batch.status == "imported" else 3 if prepared is not None else 2 if batch else 1
         return {
             "title": f"Import {form.title}", "form": form, "project": form.project,
             "batch": batch, "configuration": configuration,
-            "mapping_rows": [{**field, "selected": mapping.get(field["name"])} for field in importer.targets],
+            "mapping_rows": mapping_rows,
+            "import_field_count": len(importer.fields), "required_field_count": sum(bool(field["required"]) for field in importer.fields),
+            "imported_count": batch.created_count + batch.updated_count if batch else 0,
+            "stage": stage, "steps": [{"number": i, "label": label} for i, label in enumerate(["Upload", "Map columns", "Review", "Complete"], 1)],
+            "mapping_ui": {"mode": configuration["mode"], "mapping": {key: str(value) for key, value in mapping.items()},
+                           "fields": [{"name": field["name"], "label": field["label"], "metadata": field["type"] == "metadata"} for field in mapping_rows],
+                           "columns": columns, "maxBytes": MAX_BYTES, "hasErrors": bool(errors), "showReview": prepared is not None},
+            "max_rows": MAX_ROWS, "max_columns": MAX_COLUMNS,
             "columns": columns, "match_fields": importer.match_fields,
             "prepared_count": len(prepared or []), "create_count": sum(not item["existing"] for item in prepared or []),
             "update_count": sum(bool(item["existing"]) for item in prepared or []),
