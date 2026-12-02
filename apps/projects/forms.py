@@ -6,6 +6,7 @@ from crispy_forms.layout import Layout, Row, Column, Field
 from .models import *
 from apps.esb.models import FormPayloadConfig, FormPayloadFieldMap, FormValueMapping
 from apps.ohkr.models import Disease, FormReaction, OHKRScore, ReactionAction, ReferenceData
+from .prevalence_settings import PrevalenceSettingsMixin
 
 
 class ProjectForm(forms.ModelForm):
@@ -68,7 +69,7 @@ class ProjectForm(forms.ModelForm):
         }
 
 
-class SurveyAddForm(forms.ModelForm):
+class SurveyAddForm(PrevalenceSettingsMixin, forms.ModelForm):
     """
     A class to create form
     """
@@ -76,6 +77,7 @@ class SurveyAddForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         project = kwargs.pop("project", None)
         super(SurveyAddForm, self).__init__(*args, **kwargs)
+        self.fields["xlsform"].required = True
         self.helper = FormHelper()
         self.helper.form_show_labels = True
         self.helper.label_class = "text-gray-700 text-xs font-medium mb-2"
@@ -121,6 +123,7 @@ class SurveyAddForm(forms.ModelForm):
             "children",
             "xlsform",
             "description",
+            "enable_prevalence",
         ]
 
         widgets = {
@@ -180,7 +183,7 @@ class SurveyAddForm(forms.ModelForm):
         return ",".join(children)
 
 
-class SurveyUpdateForm(forms.ModelForm):
+class SurveyUpdateForm(PrevalenceSettingsMixin, forms.ModelForm):
     """
     A class to edit form
     """
@@ -188,6 +191,7 @@ class SurveyUpdateForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         project = kwargs.pop("project", None)
         super(SurveyUpdateForm, self).__init__(*args, **kwargs)
+        self.fields["xlsform"].widget.attrs.pop("required", None)
         self.helper = FormHelper()
         self.helper.form_show_labels = True
         self.helper.label_class = "text-gray-700 text-xs font-medium mb-2"
@@ -232,6 +236,7 @@ class SurveyUpdateForm(forms.ModelForm):
             "xlsform",
             "response",
             "description",
+            "enable_prevalence",
         ]
         tailwind_css = "text-xs rounded-md"
 

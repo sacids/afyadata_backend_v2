@@ -148,11 +148,15 @@
                                         class="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100">
                                         <i class='bx bx-map px-1'></i> Maps
                                     </button>
+                                    <a :href="`/projects/forms/${activeFormId}/data/location-summary`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-map-alt" aria-hidden="true"></i> Location Summary</a>
 
                                     <button type="button" @click="exportData(activeFormId)"
                                         class="inline-flex items-center rounded-md border border-green-700 bg-white px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-700 hover:text-white">
                                         <i class='bx bxs-file-export px-1'></i> Export
                                     </button>
+                                    {% if perms.projects.add_formdata or perms.projects.change_formdata %}
+                                    <a :href="`/projects/forms/${activeFormId}/data/import`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
+                                    {% endif %}
                                     <details class="relative" x-show="viewMode === 'table' && tableColumns.length > 0 && !tableLoading && !tableError" @click.outside="$el.removeAttribute('open')" @keydown.escape="$el.removeAttribute('open')">
                                         <summary class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100">
                                             <i class="bx bx-columns" aria-hidden="true"></i> Columns

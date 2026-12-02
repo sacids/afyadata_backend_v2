@@ -242,6 +242,7 @@ def build_form_data_links(form_pk):
         "Tabular": reverse_lazy("projects:form-data", kwargs={"pk": form_pk}),
         "Charts": reverse_lazy("projects:form-data-charts", kwargs={"pk": form_pk}),
         "Map": reverse_lazy("projects:form-data-map", kwargs={"pk": form_pk}),
+        "Location Summary": reverse_lazy("projects:form-data-location-summary", kwargs={"pk": form_pk}),
     }
 
 
@@ -747,22 +748,7 @@ class SurveyCreateView(PermissionRequiredMixin, generic.CreateView):
             survey_form = form.save(commit=False)
             survey_form.project = project
             survey_form.created_by = self.request.user
-            cur_obj = form.save()
-
-            # initiate xlsform
-            try:
-                survey_cfg = x2jform.x2jform(cur_obj.xlsform.name, survey_form.title)
-                cur_obj.form_id = survey_cfg["meta"]["form_id"]
-                cur_obj.version = survey_cfg["meta"]["version"]
-                cur_obj.form_defn = json.dumps(survey_cfg)
-                cur_obj.save()
-            except Exception as error:
-                cur_obj.delete()
-                return HttpResponse(
-                    '<div class="bg-red-100 rounded-b text-red-900 rounded-sm text-sm px-4 py-4">Form failed to upload: '
-                    + str(error)
-                    + "</div>"
-                )
+            form.save()
 
             # success response
             return HttpResponse(
@@ -816,19 +802,6 @@ class SurveyUpdateView(PermissionRequiredMixin, generic.UpdateView):
             survey = survey_form.save(commit=False)
             survey.updated_by = self.request.user
             survey.save()
-
-            try:
-                survey_cfg = x2jform.x2jform(survey.xlsform.name, survey.title)
-                survey.form_id = survey_cfg["meta"]["form_id"]
-                survey.version = survey_cfg["meta"]["version"]
-                survey.form_defn = json.dumps(survey_cfg)
-                survey.save()
-            except Exception as error:
-                return HttpResponse(
-                    '<div class="bg-red-100 rounded-b text-red-900 rounded-sm text-sm px-4 py-4">Form failed to upload: '
-                    + str(error)
-                    + "</div>"
-                )
 
             # success response
             return HttpResponse(

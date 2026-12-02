@@ -1,0 +1,90 @@
+{% extends 'layouts/base.html' %}
+{% load static humanize l10n %}
+{% block extra-css %}<link rel="stylesheet" href="{% static 'css/location_summary.css' %}">{% endblock %}
+{% block content %}
+<main class="location-summary" x-data="locationSummary">
+    <div class="location-summary-actions">
+        <a href="{% url 'projects:data' form.project_id %}" class="location-summary-command"><i class="bx bx-arrow-back" aria-hidden="true"></i> Back to Data</a>
+        {% if can_configure_prevalence %}<a href="{% url 'projects:edit-form' form.pk %}" class="location-summary-command" title="Prevalence settings"><i class="bx bx-cog" aria-hidden="true"></i> Prevalence settings</a>{% endif %}
+    </div>
+    {% if selected_field %}
+    <section class="location-summary-filters" aria-labelledby="location-filters-heading">
+        <h2 id="location-filters-heading"><i class="bx bx-filter-alt" aria-hidden="true"></i> Filters</h2>
+        <form method="get" @submit="applyingFilters = true" :aria-busy="applyingFilters">
+            <div><label for="analysis-mode">Analysis</label><select id="analysis-mode" name="mode" x-model="analysisMode"><option value="distribution">Submission distribution</option><option value="prevalence" {% if not form.enable_prevalence %}disabled{% endif %}>Test-result prevalence{% if not form.enable_prevalence %} (not enabled){% endif %}</option></select></div>
+            <div><label for="location-field">Group by location</label><select id="location-field" name="field">
+                {% for field in location_fields %}<option value="{{ field.name }}" {% if selected_field.name == field.name %}selected{% endif %}>{{ field.label }}</option>{% endfor %}
+            </select></div>
+            <div><label for="map-measure">Measure</label><select id="map-measure" name="measure" x-model="filterMeasure"><option value="percentage" {% if selected_measure == 'percentage' %}selected{% endif %} x-text="analysisMode === 'prevalence' ? 'Prevalence (%)' : 'Share of submissions (%)'">{% if analysis_mode == 'prevalence' %}Prevalence (%){% else %}Share of submissions (%){% endif %}</option><option value="count" {% if selected_measure == 'count' %}selected{% endif %} :disabled="analysisMode === 'prevalence'" x-show="analysisMode !== 'prevalence'">Submission count</option></select></div>
+            <div class="location-filter-commands"><button class="location-summary-command location-summary-apply" :disabled="applyingFilters"><i :class="applyingFilters ? 'bx bx-loader-alt bx-spin' : 'bx bx-check'" aria-hidden="true"></i> Apply filters</button><a href="{% url 'projects:form-data-location-summary' form.pk %}" class="location-filter-reset" aria-label="Reset filters" title="Reset filters"><i class="bx bx-reset" aria-hidden="true"></i></a></div>
+        </form>
+    </section>
+    {% if summary %}
+    <dl class="location-summary-metrics">
+        {% if summary.mode == 'prevalence' %}
+        <div><dt>Pooled Prevalence</dt><dd>{% if summary.tested %}{{ summary.pooled_percentage|floatformat:1 }}<small>%</small>{% else %}&mdash;{% endif %}</dd><p>{% if summary.tested %}95% CI {{ summary.pooled_ci_lower|floatformat:1 }}&ndash;{{ summary.pooled_ci_upper|floatformat:1 }}%{% else %}No interpretable test results{% endif %}</p></div>
+        <div><dt>{% if summary.unit_field %}Unique Units Tested{% else %}Records Tested{% endif %}</dt><dd>{{ summary.tested|intcomma }}</dd><p>Positive {{ summary.positive|intcomma }} &middot; Doubtful {{ summary.doubtful|intcomma }}</p></div>
+        {% else %}
+        <div><dt>Mapped Share</dt><dd>{% if summary.total %}{{ summary.mapped_percentage|floatformat:1 }}<small>%</small>{% else %}&mdash;{% endif %}</dd><p>{% if summary.total %}95% CI {{ summary.mapped_ci_lower|floatformat:1 }}&ndash;{{ summary.mapped_ci_upper|floatformat:1 }}%{% else %}No location estimates yet{% endif %}</p></div>
+        <div><dt>Total Submissions</dt><dd>{{ summary.total|intcomma }}</dd><p>Mapped {{ summary.mapped|intcomma }} &middot; Missing {{ summary.missing|intcomma }}</p></div>
+        {% endif %}
+        <div><dt>{{ selected_field.level|title }}s {% if summary.mode == 'prevalence' %}Tested{% else %}Represented{% endif %}</dt><dd>{{ summary.mapped_locations|intcomma }}</dd><p>Tanzania &middot; Unmatched {{ summary.unmatched|intcomma }}</p></div>
+        <div><dt>Highest {{ selected_field.level|title }}</dt><dd class="location-summary-highest">{{ summary.highest.label|default:'No mapped locations' }}</dd><p>{% if summary.highest %}{{ summary.highest.percentage|floatformat:1 }}% ({% if summary.mode == 'prevalence' %}{{ summary.highest.positive|intcomma }}/{{ summary.highest.count|intcomma }}{% else %}{{ summary.highest.count|intcomma }}/{{ summary.total|intcomma }}{% endif %}){% else %}No estimate available{% endif %}</p></div>
+    </dl>
+    {% if not summary.total %}<p role="status" class="location-summary-notice">No submissions yet for this form.</p>{% endif %}
+    <div class="location-summary-workspace">
+        <section class="location-summary-tool" aria-label="Location distribution map">
+            <header><h2><span x-text="summary.mode === 'prevalence' ? 'Prevalence' : measure === 'percentage' ? 'Submission share' : 'Submissions'"></span> by {{ selected_field.level }}</h2><span>{% if summary.mode == 'prevalence' %}{{ summary.result_label }}{% else %}Tanzania &middot; {{ selected_field.label }}{% endif %}</span></header>
+            <div class="location-summary-map-wrap">
+                <div id="location-summary-map" class="location-summary-map" aria-label="Tanzania submission distribution by location"></div>
+                <div class="location-map-actions">
+                    <button type="button" @click="focusCountry()" :disabled="loading || !!error" class="location-map-action">All Tanzania</button>
+                    <button type="button" @click="focusStudyArea()" :disabled="loading || !!error || !summary.mapped" class="location-map-action">Study area</button>
+                </div>
+                <div class="location-map-legend" aria-label="Map legend">
+                    <h3 x-text="summary.mode === 'prevalence' ? 'Prevalence (%)' : measure === 'percentage' ? 'Submission share (%)' : 'Submissions'"></h3>
+                    <div class="location-map-scale"><template x-for="item in legend" :key="item.color"><span :style="{backgroundColor:item.color}" :title="item.label"></span></template></div>
+                    <div class="location-map-scale-labels"><template x-for="item in legend" :key="item.color"><span x-text="item.label"></span></template></div>
+                    <p><span class="location-map-swatch location-map-empty"></span>{% if summary.mode == 'prevalence' %}Not tested{% else %}No submissions{% endif %}</p>
+                </div>
+                <p x-show="loading" role="status" class="location-map-status">Loading boundaries...</p>
+                <p x-cloak x-show="error" x-text="error" role="alert" class="location-map-status location-map-error"></p>
+            </div>
+        </section>
+        <section class="location-summary-tool location-ranking" aria-label="Location ranking">
+            <header><h2 x-text="measure === 'percentage' ? 'Ranking with 95% confidence intervals' : 'Ranking by submissions'"></h2></header>
+            <ol class="location-ranking-list">
+                {% for row in summary.rows %}
+                <li>
+                    <button type="button" class="location-ranking-row" {% if row.mapped %}@click="focusLocation('{{ row.shape_id|escapejs }}')" :class="{'is-selected': selectedId === '{{ row.shape_id|escapejs }}'}"{% else %}disabled{% endif %} title="{{ row.label }}: {% if summary.mode == 'prevalence' %}{{ row.positive }}/{{ row.count }} positive{% else %}{{ row.count }} submissions{% endif %}, {{ row.percentage|floatformat:1 }}%; 95% CI {{ row.ci_lower|floatformat:1 }}-{{ row.ci_upper|floatformat:1 }}%{% if not row.mapped %}; not mapped{% endif %}">
+                        <span class="location-ranking-number">{{ forloop.counter }}</span>
+                        <span class="location-ranking-name">{{ row.label }}{% if summary.mode == 'prevalence' %}<small class="location-ranking-fraction">{{ row.positive }}/{{ row.count }} positive</small>{% endif %}{% if not row.mapped %}<small>Not mapped</small>{% endif %}</span>
+                        <span class="location-ranking-track" aria-hidden="true">
+                            <span class="location-ranking-interval" x-show="measure === 'percentage'" :style="intervalStyle({{ forloop.counter0 }})"></span>
+                            <span class="location-ranking-dot" :style="pointStyle({{ forloop.counter0 }})"></span>
+                        </span>
+                        <span class="location-ranking-value" x-text="measure === 'percentage' ? format({{ row.percentage|unlocalize }}) : '{{ row.count }}'"></span>
+                        <span class="sr-only">{{ row.count }} submissions; {{ row.percentage|floatformat:1 }}%; 95% confidence interval {{ row.ci_lower|floatformat:1 }} to {{ row.ci_upper|floatformat:1 }} percent.</span>
+                    </button>
+                </li>
+                {% empty %}<li class="location-summary-notice">No location values recorded.</li>{% endfor %}
+            </ol>
+            <div class="location-ranking-axis" aria-label="Ranking axis"><span x-text="axisLabel(0)"></span><span x-text="axisLabel(0.5)"></span><span x-text="axisLabel(1)"></span></div>
+            <p class="location-ranking-method">95% Wilson binomial intervals{% if summary.mode == 'prevalence' %} for positive / (positive + negative). {% if summary.unit_field %}The latest submission per animal/sample ID is used.{% else %}Each submission counts as one test; repeated animals are not deduplicated.{% endif %} Survey weights are not applied.{% else %} describe submission shares; they are not survey-adjusted disease estimates.{% endif %}</p>
+        </section>
+    </div>
+    <details class="location-report-notes"><summary><i class="bx bx-chevron-down" aria-hidden="true"></i> Data notes &amp; sources</summary>
+    <p class="location-summary-footnote">{% if summary.mode == 'prevalence' %}{{ summary.total|intcomma }} submissions &middot; Negative {{ summary.negative|intcomma }} &middot; Doubtful {{ summary.doubtful|intcomma }} &middot; Blank/unrecognized {{ summary.excluded|intcomma }}. Doubtful and blank/unrecognized results are excluded from tested denominators. Tested records with missing location: {{ summary.missing|intcomma }}; unmatched location: {{ summary.unmatched|intcomma }}. Pooled prevalence includes those tests; location estimates use each location's own denominator.{% else %}Percentages use all {{ summary.total|intcomma }} submissions, including missing and unmatched locations. These are submission distributions, not disease prevalence.{% endif %}</p>
+    <p class="location-summary-footnote">Boundaries: <a href="https://www.geoboundaries.org/" target="_blank" rel="noopener noreferrer">geoBoundaries</a> / Tanzania NBS{% if selected_field.level == 'district' %} / UN OCHA (2021, CC BY 3.0 IGO){% else %} (2019, CC BY 4.0){% endif %}. Some newer councils may not match these boundaries. <a href="https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm" target="_blank" rel="noopener noreferrer">Interval method</a>.</p>
+    {% if summary.unit_field %}<p class="location-summary-footnote">Latest test per {{ summary.unit_field }} &middot; Older submissions excluded: {{ summary.duplicate_units|intcomma }} &middot; Missing ID excluded: {{ summary.unit_missing|intcomma }}.</p>{% endif %}
+    </details>
+    {{ summary|json_script:'location-summary-data' }}
+    <div id="location-summary-config" data-boundary-url="{% static summary.boundary_file %}" hidden></div>
+    {% else %}<p role="alert" class="location-summary-notice">{{ configuration_error }}</p>{% endif %}
+    {% else %}
+    <p role="status" class="location-summary-notice">This form has no district or region field in its definition. No location map is available.</p>
+    {% endif %}
+    {{ result_configuration|json_script:'location-result-config' }}
+</main>
+{% endblock %}
+{% block extra-js %}<script src="{% static 'js/surveys/location_summary.js' %}"></script>{% endblock %}
