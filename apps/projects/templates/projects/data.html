@@ -37,7 +37,7 @@
             </aside>
 
             <!-- Right: chart -->
-            <section class="lg:col-span-10">
+            <section class="min-w-0 lg:col-span-10">
                 <div class="bg-white rounded-lg shadow-sm border border-gray-200">
                     <div class="px-5 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-4">
                         <div>
@@ -82,6 +82,7 @@
                                 <a :href="`/projects/forms/${activeFormId}/data/import/template?format=xlsx`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-download" aria-hidden="true"></i> Template</a>
                                 {% endif %}
                                 {% include 'surveys/data/_delete_controls.html' %}
+                                {% include 'surveys/data/_column_controls.html' %}
                             </div>
                         </template>
                     </div>

@@ -36,6 +36,7 @@
                 const tablePreferences = this.dt && String(this.tableFormId) === String(this.activeFormId)
                     ? {pageLength: this.dt.page.len(), search: {search: this.dt.search()}} : {};
                 this.resetDataSelection();
+                this.prepareTableColumns();
 
                 // destroy safely but keep the table structure
                 $table.off('.formDataActions');
@@ -52,6 +53,8 @@
                 const columns = this.deletionTableColumns(this.form_cols.map((_, idx) => ({
                     data: idx,
                     defaultContent: "",
+                    visible: this.tableColumns[idx].visible,
+                    render: (value, type, row) => this.renderDataTableCell(value, type, row, idx),
                 })));
 
                 this.dt = $table.DataTable({
@@ -219,6 +222,8 @@
                     this.description = data.form_title || this.description;
                     this.form_cols = Array.isArray(data.cols) ? data.cols : [];
                     this.form_data = Array.isArray(data.data) ? data.data : [];
+                    this.tableColumnKeys = data.column_keys || [];
+                    this.tableImages = data.images || {};
 
                     // rebuild the table
                     this.rebuildDataTable();

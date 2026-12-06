@@ -132,6 +132,15 @@ is also in the top toolbar; the submission-count footer is hidden. Search and pa
 when refreshing the same form after deletion or a language change, and reset
 when switching forms. Checkbox selection follows the currently filtered page.
 
+Table cells stay on one line; wide tables scroll horizontally and long text
+can be read in its hover tooltip. Lists (including serialized JSON/Python lists)
+are displayed as comma-separated values. GPS and geopoint values are shown as
+latitude, longitude when valid. Image fields and linked image files appear as
+thumbnails that open the full image in a new tab; unavailable files fall back
+to text. The Columns menu is available on both main and child tables. Choices
+are remembered by form in this browser, and at least one data column stays visible.
+These are display settings only and do not rewrite stored submissions.
+
 ## Removing Submissions
 
 Users with `projects.delete_formdata` can delete one table row with its trash

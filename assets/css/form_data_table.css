@@ -1,3 +1,12 @@
+#datatable_form { width: max-content !important; min-width: 100%; }
+#datatable_form th, #datatable_form td { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; vertical-align: middle; }
+#datatable_form_wrapper { width: 100%; min-width: 0; }
+.fd-cell-value { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-images { display: inline-flex; align-items: center; gap: 6px; }
+.fd-images a { display: inline-flex; align-items: center; min-height: 40px; }
+.fd-table-image { display: block; width: 40px; height: 40px; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 4px; background: #f9fafb; }
+.fd-table-image[hidden] { display: none; }
+.fd-image-fallback { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #datatable_form_wrapper .form-data-table-toolbar {
     display: flex;
     flex-wrap: wrap;
