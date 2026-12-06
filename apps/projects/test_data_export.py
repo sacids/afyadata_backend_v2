@@ -121,7 +121,7 @@ class LinkedDataExportTests(TestCase):
         detail = self.client.get(reverse("projects:form-data-instance", args=[self.first.uuid]))
         child = next(form for form in detail.context["children_forms_json"] if form["id"] == self.farm.pk)
         self.assertEqual(child["all_data_url"], url + "?form_id=" + str(self.farm.pk))
-        self.assertContains(detail, "View all data")
+        self.assertContains(detail, "All parents")
         self.assertContains(detail, "With children")
 
     def test_nonmember_cannot_export_or_browse_project(self):

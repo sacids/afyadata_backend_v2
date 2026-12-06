@@ -1,7 +1,8 @@
 # Dataset Imports
 
-From a project's Data view, select a form and choose **Import Data** or
-**Template**. Templates are specific to the current form definition. The Excel
+From a project's Data page, use a form's upload icon to open **Import Data**.
+Templates can be downloaded there or from the Data view's **Template** link.
+Templates are specific to the current form definition. The Excel
 template contains Data, Fields, Choices, and Import Notes sheets; only Data is
 read during upload.
 
@@ -20,10 +21,10 @@ Multiple selections use semicolon-separated codes or JSON arrays. Import Notes
 explains parent linkage, advanced columns and file limits. No example records
 are included, and row 1 always remains the importable schema header.
 
-**Fill Form** and **Import Data** appear together in the project's Forms list,
-including child forms, and in form actions on Data pages. From a parent record,
-choose **Import Data** on the child form. The parent is stored with the upload
-and used automatically when the dataset has no parent column. Preview,
+View Data, Fill Form and Import Data are labeled text actions on Data pages, including
+child forms. The Forms table retains only form-management actions. An import
+opened with a parent record's `parent_id` keeps that parent with the upload.
+That parent is used automatically when the dataset has no parent column. Preview,
 confirmation, another upload and return-to-data links retain that context.
 A mapped parent column takes precedence and allows rows for multiple parents,
 including when the import was opened from one parent's detail page. Matching
@@ -113,7 +114,8 @@ the server as well as in the browser, and retained after field validation errors
 
 Project Data lists root and child forms. Selecting a child there displays its
 submissions across all parents. A parent's detail page still shows only its own
-children, with a View all data link to the complete child dataset.
+children, with an All parents link to the complete child dataset. Clicking a
+form in the sidebar opens its data; its View/Fill/Import links provide quick actions.
 
 The Export menu offers Data only and, for forms with child relationships, With
 children. Data only includes the submission UUID and Parent UUID. With children

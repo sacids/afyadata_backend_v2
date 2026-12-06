@@ -68,19 +68,9 @@
 
                             <p class="text-xs" :class="activeFormId === val.id ? 'text-orange-600' : 'text-gray-500'"
                                 x-text="val.code"></p>
-                            <button type="button" @click.stop="loadTable(val.id)"
-                                class="mt-3 flex items-center gap-1 text-xs font-medium text-gray-700 hover:underline">
-                                <i class="bx bx-table" aria-hidden="true"></i>
-                                <span>View Data (<span x-text="val.submission_count || 0"></span>)</span>
-                            </button>
-                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                            <a x-show="val.fill_url" :href="val.fill_url" @click.stop
-                                class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline">
-                                <i class="bx bx-plus" aria-hidden="true"></i> Fill Form
-                            </a>
-                            <a x-show="val.import_url" :href="val.import_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
-                            <a :href="val.all_data_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 hover:underline"><i class="bx bx-table" aria-hidden="true"></i> View all data</a>
-                            </div>
+                            <p class="mt-2 text-xs text-gray-500"><span x-text="val.submission_count || 0"></span> records</p>
+                            {% include 'surveys/data/_form_actions.html' %}
+                            <a :href="val.all_data_url" @click.stop class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-gray-700 hover:underline"><i class="bx bx-collection" aria-hidden="true"></i> All parents</a>
                         </div>
                     </div>
                 </template>
@@ -156,9 +146,6 @@
                                     </button>
                                     <a :href="`/projects/forms/${activeFormId}/data/location-summary`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-map-alt" aria-hidden="true"></i> Location Summary</a>
 
-                                    {% if perms.projects.add_formdata or perms.projects.change_formdata %}
-                                    <a :href="`/projects/forms/${activeFormId}/data/import?parent_id=${encodeURIComponent(parentId)}`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
-                                    {% endif %}
                                     {% include 'surveys/data/_delete_controls.html' %}
                                     <details class="relative" x-show="viewMode === 'table' && tableColumns.length > 0 && !tableLoading && !tableError" @click.outside="$el.removeAttribute('open')" @keydown.escape="$el.removeAttribute('open')">
                                         <summary class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100">
