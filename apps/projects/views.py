@@ -652,16 +652,17 @@ class ProjectDataView(PermissionRequiredMixin, generic.TemplateView):
         # get project
         project = get_accessible_project_or_404(request.user, kwargs["pk"])
 
-        # get root forms
-        root_forms = FormDefinition.objects.filter(project=project, is_root=True).order_by("code")
+        # Include child forms so their complete datasets can be browsed directly.
+        root_forms = FormDefinition.objects.filter(project=project).order_by("-is_root", "code")
 
         root_forms_json = list(
             root_forms.values(
-                "id", "code", "title", "short_title", "description", "short_description", "active"
+                "id", "code", "title", "short_title", "description", "short_description", "active", "is_root", "children"
             )
         )
 
         for form in root_forms_json:
+            form["has_children"] = bool((form["children"] or "").strip())
             form["fill_url"] = reverse("projects:form-fill", kwargs={"pk": form["id"]}) if form["active"] == 1 else ""
             form["import_url"] = reverse("projects:form-data-import", kwargs={"pk": form["id"]}) if form["active"] == 1 and (request.user.has_perm("projects.add_formdata") or request.user.has_perm("projects.change_formdata")) else ""
 
@@ -670,6 +671,7 @@ class ProjectDataView(PermissionRequiredMixin, generic.TemplateView):
             "title": project.title,
             "project": project,
             "forms_json": root_forms_json,
+            "initial_form_id": next((str(form["id"]) for form in root_forms_json if str(form["id"]) == request.GET.get("form_id")), str(root_forms_json[0]["id"]) if root_forms_json else ""),
         }
 
         # breadcrumbs
@@ -1405,11 +1407,13 @@ class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
 
         children_forms_json = list(
             children_forms.values(
-                "id", "code", "title", "short_title", "description", "short_description", "active", "submission_count"
+                "id", "code", "title", "short_title", "description", "short_description", "active", "submission_count", "children"
             )
         )
 
         for child in children_forms_json:
+            child["has_children"] = bool((child["children"] or "").strip())
+            child["all_data_url"] = reverse("projects:data", kwargs={"pk": cur_form.project_id}) + "?" + urlencode({"form_id": child["id"]})
             child["fill_url"] = (
                 reverse("projects:form-fill", kwargs={"pk": child["id"]})
                 + "?" + urlencode({"parent_id": form_data.uuid})

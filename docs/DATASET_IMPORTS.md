@@ -89,6 +89,10 @@ are not added to the form definition or stored as arbitrary answers.
 
 ## Browsing Submissions
 
+Project Data lists root and child forms. Selecting a child there displays its
+submissions across all parents. A parent's detail page still shows only its own
+children, with a View all data link to the complete child dataset.
+
 Root and child form-data tables place pagination at the top-right and the
 rows-per-page selector at the left (10, 25, 50, 100 or All; default 25). Search
 is also in the top toolbar; the submission-count footer is hidden. Search and page size are retained

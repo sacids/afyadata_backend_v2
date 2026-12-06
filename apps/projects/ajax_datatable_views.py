@@ -300,6 +300,10 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
                     '<i class="bx bx-upload" aria-hidden="true"></i> Import Data'
                     '</a>'.format(reverse("projects:form-data-import", kwargs={"pk": obj.id}))
                 )
+        action_bits.insert(0,
+            '<a href="{}?form_id={}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-700">'
+            '<i class="bx bx-table" aria-hidden="true"></i> View Data</a>'.format(reverse("projects:data", kwargs={"pk": obj.project_id}), obj.pk)
+        )
         if self.request.user.has_perm("projects.change_formdefinition"):
             action_bits.extend(
                 [
