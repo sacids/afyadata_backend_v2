@@ -657,9 +657,13 @@ class ProjectDataView(PermissionRequiredMixin, generic.TemplateView):
 
         root_forms_json = list(
             root_forms.values(
-                "id", "code", "title", "short_title", "description", "short_description"
+                "id", "code", "title", "short_title", "description", "short_description", "active"
             )
         )
+
+        for form in root_forms_json:
+            form["fill_url"] = reverse("projects:form-fill", kwargs={"pk": form["id"]}) if form["active"] == 1 else ""
+            form["import_url"] = reverse("projects:form-data-import", kwargs={"pk": form["id"]}) if form["active"] == 1 and (request.user.has_perm("projects.add_formdata") or request.user.has_perm("projects.change_formdata")) else ""
 
         # create context
         context = {
@@ -1410,6 +1414,11 @@ class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
                 reverse("projects:form-fill", kwargs={"pk": child["id"]})
                 + "?" + urlencode({"parent_id": form_data.uuid})
                 if child["active"] == 1 else ""
+            )
+            child["import_url"] = (
+                reverse("projects:form-data-import", kwargs={"pk": child["id"]})
+                + "?" + urlencode({"parent_id": form_data.uuid})
+                if child["active"] == 1 and (request.user.has_perm("projects.add_formdata") or request.user.has_perm("projects.change_formdata")) else ""
             )
 
         context = {

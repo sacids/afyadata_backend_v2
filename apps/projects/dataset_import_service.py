@@ -1,4 +1,4 @@
-"""Bounded dataset parsing, mapping, validation and atomic form-data imports."""
+"""Bounded dataset parsing, preview and atomic imports without form validation."""
 
 import csv
 from datetime import date, datetime, timedelta
@@ -10,24 +10,26 @@ import math
 from pathlib import Path
 import re
 import zipfile
+import uuid
 
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.fields.json import KeyTransform
-from django.http import QueryDict
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
 from .models import FormData, FormDataImportBatch, FormDefinition
-from .web_form_calculations import CalculationError, calculation_value
+from .web_form_calculations import CalculationError, evaluate_calculation
 from .web_form_service import WebFormDefinitionService, related_child_forms
 
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 MAX_COLUMNS = 200
-SPECIAL_FIELDS = {"_source_id": "Source ID", "_match_key": "Matching value", "_parent_id": "Parent UUID or imported source ID"}
-ALIASES = {"ncattle2": "count_cattle", "ncows2": "count_cow", "nbull2": "count_bull", "ngoat2": "count_goat", "nsheep2": "count_sheep"}
+IMPORT_POLICY = "unvalidated-v3"
+SPECIAL_FIELDS = {"_uuid": "Submission UUID", "_source_id": "Source ID", "_match_key": "Matching value", "_parent_id": "Parent UUID or imported source ID"}
+ALIASES = {"ncattle2": "count_cattle", "ncows2": "count_cow", "nbull2": "count_bull", "ngoat2": "count_goat", "nsheep2": "count_sheep", "parentuuid": "_parent_id"}
 
 
 class DatasetImportError(ValueError):
@@ -121,6 +123,16 @@ def normalized_header(value):
     return re.sub(r"[^a-z0-9]", "", value.casefold())
 
 
+def submission_uuid(value):
+    value = cell_text(value)
+    if not value:
+        return None
+    try:
+        return str(uuid.UUID(value))
+    except ValueError as exc:
+        raise DatasetImportError("Submission UUID must be a valid UUID. Leave it blank to generate one automatically.") from exc
+
+
 def csv_safe(value):
     value = cell_text(value)
     return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
@@ -142,11 +154,19 @@ class FormDatasetImporter:
         self._source_index = None
         self._parent_index = None
 
+    def header_matches(self, target, headers):
+        aliases = {normalized_header(target["name"]), normalized_header(target["label"])}
+        if target["name"] == "_source_id" and normalized_header(getattr(self.form, "title", "")) == "farm":
+            aliases.add("farmid")
+        if target["name"] == "_parent_id" and any(normalized_header(header).startswith("linkage") and normalized_header(header).endswith("uuid") for header in headers):
+            if getattr(self.form, "pk", None) and getattr(self.form, "project_id", None):
+                aliases.update("linkage" + normalized_header(title) + "uuid" for title in self.parent_forms().values())
+        return [i for i, header in enumerate(headers) if normalized_header(header) in aliases or ALIASES.get(normalized_header(header)) == target["name"]]
+
     def suggest_mapping(self, headers):
         suggestions = {}
         for target in self.targets:
-            aliases = {normalized_header(target["name"]), normalized_header(target["label"])}
-            matches = [i for i, header in enumerate(headers) if normalized_header(header) in aliases or ALIASES.get(normalized_header(header)) == target["name"]]
+            matches = self.header_matches(target, headers)
             if len(matches) == 1:
                 suggestions[target["name"]] = matches[0]
         return suggestions
@@ -181,13 +201,15 @@ class FormDatasetImporter:
         notes = book.create_sheet("Import Notes")
         for row in [
             ["Data", "Enter one submission per row. Upload the Data sheet."],
-            ["Choices", "Use option codes or unambiguous labels. Parent-dependent choices must match their parent."],
+            ["_uuid", "Optional supplied submission UUID. Blank cells generate a new UUID. Existing UUIDs are never changed by updates."],
+            ["Choices", "Known codes/labels are converted where possible; other values are kept as supplied."],
+            ["Form rules", "Required fields, constraints, relevance and choice filters do not block dataset imports."],
             ["Multiple selections", 'Use a JSON array of codes, for example ["cattle", "goat"], or semicolon-separated values.'],
             ["Dates", "Use YYYY-MM-DD, or choose the source date format during upload."],
             ["_source_id", "Optional external identifier retained in the import audit for future matching and parent links."],
             ["_match_key", "Value of the selected matching field for updates. May use the mapped field or _source_id when applicable."],
             ["_parent_id", "Parent submission UUID or a source ID from an earlier import of a related parent form."],
-            ["Calculated fields", "Calculated automatically. Do not add them as editable columns."],
+            ["Calculated fields", "Calculated where possible. Calculation failures are notices, not import blockers."],
             ["Uploads", "File/image uploads are not imported from spreadsheet paths. Existing files are retained on updates."],
         ]:
             notes.append(row)
@@ -222,9 +244,10 @@ class FormDatasetImporter:
                 mapping[target["name"]] = index
         if not any(key in self.by_name for key in mapping):
             raise DatasetImportError("Map at least one form field.")
-        if mode != "create" and "_match_key" not in mapping and ("_source_id" if match_field == "_source_id" else match_field) not in mapping:
+        match_target = {"uuid": "_uuid", "_source_id": "_source_id"}.get(match_field, match_field)
+        if mode != "create" and "_match_key" not in mapping and match_target not in mapping:
             raise DatasetImportError("Map the matching value or the selected matching field.")
-        return {"mode": mode, "match_field": match_field, "date_format": date_format, "missing_na": post.get("missing_na") == "on", "mapping": mapping}
+        return {"mode": mode, "match_field": match_field, "date_format": date_format, "missing_na": post.get("missing_na") == "on", "mapping": mapping, "import_policy": IMPORT_POLICY}
 
     def source_index(self):
         if self._source_index is None:
@@ -235,37 +258,52 @@ class FormDatasetImporter:
                     self._source_index.setdefault((str(batch.form_id), source_id), set()).add(record_uuid)
         return self._source_index
 
+    def parent_forms(self):
+        if self._parent_index is None:
+            parents = [f for f in FormDefinition.objects.filter(project_id=self.form.project_id, active=1) if related_child_forms(f).filter(pk=self.form.pk).exists()]
+            self._parent_index = {str(f.pk): f.title for f in parents}
+        return self._parent_index
+
     def parent(self, value):
         if not value:
             return None
-        if self._parent_index is None:
-            parents = [f for f in FormDefinition.objects.filter(project_id=self.form.project_id, active=1) if related_child_forms(f).filter(pk=self.form.pk).exists()]
-            self._parent_index = {str(f.pk) for f in parents}
+        self.parent_forms()
         uuids = {value}
         for form_id in self._parent_index:
             uuids.update(self.source_index().get((form_id, value), set()))
-        matches = list(FormData.objects.select_related("form").filter(form_id__in=self._parent_index, uuid__in=uuids, deleted=0)[:2])
+        lookup = Q(uuid__in=uuids)
+        try:
+            normalized = submission_uuid(value)
+        except DatasetImportError:
+            normalized = None
+        if normalized:
+            lookup |= Q(uuid__iexact=normalized)
+        matches = list(FormData.objects.select_related("form").filter(lookup, form_id__in=self._parent_index, deleted=0)[:2])
         if len(matches) != 1:
             raise DatasetImportError("Parent not found or ambiguous; use a UUID from a related parent form.")
         return matches[0]
 
-    def match(self, key, configuration):
+    def match(self, key, configuration, parent_instance=None):
         if configuration["mode"] == "create":
             return None
         if not key:
             raise DatasetImportError("A matching value is required for this row.")
         field = configuration["match_field"]
         matches = FormData.objects.select_related("form").filter(form=self.form, deleted=0)
+        if parent_instance:
+            matches = matches.filter(parent_id=parent_instance.uuid)
         if field == "uuid":
-            matches = matches.filter(uuid=key)
+            try:
+                key = submission_uuid(key) or key
+            except DatasetImportError:
+                pass
+            matches = matches.filter(uuid__iexact=key)
         elif field == "_source_id":
             matches = matches.filter(uuid__in=self.source_index().get((str(self.form.pk), key), set()))
         else:
-            value = self.scalar(self.by_name[field], key, configuration)
-            if value != "" and self.by_name[field]["type"] in {"integer", "int"}:
-                value = int(value)
-            elif value != "" and self.by_name[field]["type"] in {"decimal", "float"}:
-                value = float(value)
+            value, _ = self.import_scalar(self.by_name[field], key, configuration)
+            if value == "":
+                raise DatasetImportError("A nonempty matching value is required for this row.")
             matches = matches.annotate(import_matching_value=KeyTransform(field, "form_data")).filter(import_matching_value=value)
         records = list(matches[:2])
         if len(records) > 1:
@@ -343,48 +381,121 @@ class FormDatasetImporter:
                     value = re.split(r"\s*[;|,]\s*", value) if re.search(r"[;|,]", value) else value.split()
         return list(dict.fromkeys(resolve(item) for item in value))
 
+    def import_scalar(self, field, value, configuration):
+        try:
+            converted = self.scalar(field, value, configuration)
+            if converted != "" and field["type"] in {"integer", "int"}:
+                converted = int(converted)
+            elif converted != "" and field["type"] in {"decimal", "float"}:
+                converted = float(converted)
+            return converted, ""
+        except DatasetImportError:
+            return cell_text(value), "Kept as supplied; could not convert to the form field type."
+
     def normalized_payload(self, mapped, existing, configuration):
         values = dict(existing.form_data or {}) if existing else {}
-        values.update({name: value for name, value in mapped.items() if name in self.by_name})
-        errors = {}
-        pending = {f["name"]: f for f in self.all_fields if not f["is_note"]}
+        incoming = {name: value for name, value in mapped.items() if name in self.by_name}
+        values.update(incoming)
+        notices = {}
+        calculations = {item["name"]: item for item in self.calculations}
+        pending = {f["name"]: f for f in self.all_fields if f["name"] in incoming or f["name"] in calculations}
         while pending:
-            ready = [name for name, field in pending.items() if not ((set(re.findall(r"\$\{([^}]+)\}", field["choice_filter"] + " " + field["calculation"] + " " + field["relevant"])) - {name}) & pending.keys())]
+            ready = [name for name, field in pending.items() if not ((set(re.findall(r"\$\{([^}]+)\}", field["choice_filter"] + " " + field["calculation"])) - {name}) & pending.keys())]
             if not ready:
-                raise DatasetImportError("The form contains circular choice or calculation dependencies.")
+                ready = list(pending)
             for name in ready:
                 field = pending.pop(name)
-                try:
-                    data = self.service._active_calculation_values(values, self.all_fields)
-                    if field["calculation"] or field["type"] == "calculate":
-                        item = next(item for item in self.calculations if item["name"] == name)
+                if name in calculations:
+                    item = calculations[name]
+                    try:
                         if item["error"]:
-                            raise DatasetImportError(item["error"])
-                        values[name] = calculation_value(item["tree"], data) if self.service._evaluate_relevant(field["relevant"], data) else ""
-                    elif not field["is_file"]:
-                        value = values.get(name, field["default"])
-                        if not self.service._evaluate_relevant(field["relevant"], data):
-                            values[name] = ""
-                        elif field["is_select_one"] or field["is_select_multiple"]:
-                            values[name] = self.normalize_choices(field, value, data)
-                        else:
-                            values[name] = self.scalar(field, value, configuration)
-                except (DatasetImportError, CalculationError) as exc:
-                    errors[name] = str(exc)
-        post = QueryDict("", mutable=True)
-        for name, value in values.items():
-            if name in {field["name"] for field in self.all_fields}:
-                post.setlist(name, [cell_text(item) for item in value] if isinstance(value, list) else [cell_text(value)])
-        cleaned, _, validation_errors = self.service._clean_submission_payload(post, {}, existing_data=existing.form_data if existing else None)
-        return post, cleaned, {**validation_errors, **errors}
+                            raise CalculationError(item["error"])
+                        result = evaluate_calculation(item["tree"], values)
+                        if isinstance(result, float):
+                            if not math.isfinite(result):
+                                raise CalculationError("Calculation did not produce a finite value.")
+                            if result.is_integer():
+                                result = int(result)
+                        values[name] = result
+                    except CalculationError:
+                        notices[name] = "Could not calculate this field; any existing value is retained."
+                elif field["is_select_one"] or field["is_select_multiple"]:
+                    try:
+                        values[name] = self.normalize_choices(field, incoming[name], values)
+                    except (DatasetImportError, CalculationError):
+                        unfiltered = {**field, "choice_filter_tree": None, "choice_filter_error": ""}
+                        try:
+                            values[name] = self.normalize_choices(unfiltered, incoming[name], values)
+                        except (DatasetImportError, CalculationError):
+                            values[name] = incoming[name]
+                        notices[name] = "Choice rules were not enforced; the value was kept or converted to a known code."
+                else:
+                    values[name], notice = self.import_scalar(field, incoming[name], configuration)
+                    if notice:
+                        notices[name] = notice
+        return values, notices
+
+    def save_submission(self, item):
+        now = timezone.now()
+        values = {
+            "title": self.service._submission_title(item["data"], now),
+            "form_data": item["data"], "updated_at": now, "last_updated_at": now,
+            "updated_by": self.user, "last_updated_by": self.user, "synced": 0,
+        }
+        if item["parent"]:
+            values["parent_id"] = item["parent"].uuid
+        if item["existing"]:
+            instance = item["existing"]
+            FormData.objects.filter(pk=instance.pk).update(**values)
+            for name, value in values.items():
+                setattr(instance, name, value)
+            return instance
+        instance_uuid = item.get("uuid") or str(uuid.uuid4())
+        return FormData.objects.create(
+            **values, uuid=instance_uuid, original_uuid=instance_uuid, form=self.form,
+            created_at=now, created_by=self.user, created_by_name=self.service._created_by_name(), deleted=0,
+        )
 
     def review(self, dataset, configuration):
-        prepared, errors, seen, seen_sources = [], [], set(), set()
+        prepared, errors, seen, seen_sources, seen_uuids = [], [], set(), set(), set()
+        mapping = dict(configuration["mapping"])
+        if configuration.get("parent_id") and "_parent_id" not in mapping:
+            matches = self.header_matches({"name": "_parent_id", "label": SPECIAL_FIELDS["_parent_id"]}, dataset["headers"])
+            if len(matches) > 1:
+                raise DatasetImportError("Ambiguous parent columns. Map the Parent UUID field to the correct column.")
+            if matches:
+                mapping["_parent_id"] = matches[0]
+        row_parents = "_parent_id" in mapping
+        bound_parent = self.parent(configuration["parent_id"]) if configuration.get("parent_id") and not row_parents else None
         for row in dataset["rows"]:
-            mapped = {name: row["values"][index] for name, index in configuration["mapping"].items()}
+            mapped = {name: row["values"][index] for name, index in mapping.items()}
             try:
-                key = mapped.get("_match_key") or mapped.get("_source_id" if configuration["match_field"] == "_source_id" else configuration["match_field"], "")
-                existing = self.match(key, configuration)
+                if row_parents and not mapped.get("_parent_id"):
+                    raise DatasetImportError("A parent UUID or imported parent source ID is required for every row in the parent column.")
+                parent = self.parent(mapped["_parent_id"]) if row_parents else bound_parent
+                supplied_uuid = submission_uuid(mapped.get("_uuid", ""))
+                if supplied_uuid:
+                    if supplied_uuid in seen_uuids:
+                        raise DatasetImportError("Duplicate submission UUID in this file.")
+                    seen_uuids.add(supplied_uuid)
+                match_target = {"uuid": "_uuid", "_source_id": "_source_id"}.get(configuration["match_field"], configuration["match_field"])
+                key = mapped.get("_match_key") or mapped.get(match_target, "")
+                existing = self.match(key, configuration, parent_instance=parent)
+                if supplied_uuid:
+                    if existing:
+                        try:
+                            existing_uuid = submission_uuid(existing.uuid)
+                        except DatasetImportError:
+                            existing_uuid = existing.uuid
+                        if supplied_uuid != existing_uuid:
+                            raise DatasetImportError("The supplied UUID differs from the matched submission. Existing UUIDs cannot be changed.")
+                    collisions = FormData.objects.filter(uuid__iexact=supplied_uuid)
+                    if existing:
+                        collisions = collisions.exclude(pk=existing.pk)
+                    if collisions.exists():
+                        raise DatasetImportError("This submission UUID already exists, including deleted records. Update the matching active record or supply a new UUID.")
+                    if configuration["mode"] != "create" and configuration["match_field"] == "uuid" and key and submission_uuid(key) != supplied_uuid:
+                        raise DatasetImportError("The matching UUID and supplied submission UUID must be the same.")
                 if configuration["mode"] != "create" and configuration["match_field"] in self.by_name and configuration["match_field"] not in mapped:
                     mapped[configuration["match_field"]] = key
                 source_id = mapped.get("_source_id", "")
@@ -392,7 +503,8 @@ class FormDatasetImporter:
                     raise DatasetImportError("Duplicate source identifier in this file.")
                 if source_id:
                     seen_sources.add(source_id)
-                identity = ("record", existing.uuid) if existing else ("key", key) if configuration["mode"] != "create" else ("source", source_id) if source_id else ("row", row["number"])
+                identity_key = self.import_scalar(self.by_name[configuration["match_field"]], key, configuration)[0] if configuration["match_field"] in self.by_name else key
+                identity = ("record", existing.uuid) if existing else ("key", parent.uuid if parent else None, identity_key) if configuration["mode"] != "create" else ("source", source_id) if source_id else ("row", row["number"])
                 if identity in seen:
                     raise DatasetImportError("Duplicate matching/source identifier in this file.")
                 seen.add(identity)
@@ -400,15 +512,12 @@ class FormDatasetImporter:
                     previous = self.source_index().get((str(self.form.pk), source_id), set())
                     if previous and (not existing or previous != {existing.uuid}):
                         raise DatasetImportError("This source ID already belongs to a different imported submission.")
-                parent_value = mapped.get("_parent_id", "")
-                parent = self.parent(parent_value) if parent_value else self.parent(existing.parent_id) if existing and existing.parent_id else None
-                if not parent and not existing and self.form.form_role != FormDefinition.FormRole.ROOT:
+                if not parent and existing and existing.parent_id:
+                    parent = self.parent(existing.parent_id)
+                if not parent and not existing and (not self.form.is_root or self.form.form_role != FormDefinition.FormRole.ROOT):
                     raise DatasetImportError("A parent UUID or imported parent source ID is required.")
-                post, cleaned, row_errors = self.normalized_payload(mapped, existing, configuration)
-                if row_errors:
-                    errors.extend({"row": row["number"], "field": name, "message": message} for name, message in row_errors.items())
-                else:
-                    prepared.append({"row": row["number"], "existing": existing, "parent": parent, "source_id": source_id, "post": post, "data": cleaned})
+                data, notices = self.normalized_payload(mapped, existing, configuration)
+                prepared.append({"row": row["number"], "existing": existing, "parent": parent, "source_id": source_id, "uuid": supplied_uuid, "data": data, "notices": notices})
             except DatasetImportError as exc:
                 errors.append({"row": row["number"], "field": "", "message": str(exc)})
         return prepared, errors
@@ -421,40 +530,35 @@ class FormDatasetImporter:
             if batch.status == "imported":
                 return batch
             if not confirmation_token or batch.configuration.get("confirmation_token") != confirmation_token:
-                raise DatasetImportError("The preview changed. Validate the mapping again before confirming.")
+                raise DatasetImportError("The preview changed. Preview the mapping again before confirming.")
             if not self.form.active:
                 raise DatasetImportError("This form is no longer active.")
-            if batch.status != "validated" or batch.created_at < timezone.now() - timedelta(hours=24):
-                raise DatasetImportError("Validate this upload again before importing.")
+            if batch.status != "previewed" or batch.configuration.get("import_policy") != IMPORT_POLICY or batch.created_at < timezone.now() - timedelta(hours=24):
+                raise DatasetImportError("Preview this upload again before importing.")
             if batch.definition_hash != definition_hash(self.form):
-                raise DatasetImportError("The form definition changed. Upload and validate a fresh file.")
+                raise DatasetImportError("The form definition changed. Upload and preview a fresh file.")
             self._source_index = None
+            self._parent_index = None
+            if batch.configuration.get("parent_id"):
+                parent = self.parent(batch.configuration["parent_id"])
+                FormData.objects.select_for_update().get(pk=parent.pk)
             prepared, errors = self.review(batch.dataset, batch.configuration)
             if errors:
                 raise DatasetImportError(f"The data changed since preview. Row {errors[0]['row']}: {errors[0]['message']}")
             created = updated = 0
             output = {}
-            known_fields = {field["name"] for field in self.all_fields}
             for item in prepared:
                 existing = item["existing"]
                 if existing:
                     snapshot_time = existing.updated_at
                     existing = FormData.objects.select_for_update().filter(pk=existing.pk, form=self.form, deleted=0).first()
                     if not existing or existing.updated_at != snapshot_time:
-                        raise DatasetImportError("A matching submission changed during confirmation. Validate again.")
-                    extra = {key: value for key, value in existing.form_data.items() if key not in known_fields}
-                    instance, errors = self.service.validate_and_update(existing, item["post"], {})
-                    if not errors:
-                        values = {"form_data": {**extra, **instance.form_data}}
-                        if item["parent"]:
-                            values["parent_id"] = item["parent"].uuid
-                        FormData.objects.filter(pk=instance.pk).update(**values)
+                        raise DatasetImportError("A matching submission changed during confirmation. Preview again.")
+                    item["existing"] = existing
                     updated += 1
                 else:
-                    instance, errors = self.service.validate_and_save(item["post"], {}, parent_instance=item["parent"])
                     created += 1
-                if errors:
-                    raise DatasetImportError(f"Row {item['row']} failed validation; no rows were imported.")
+                instance = self.save_submission(item)
                 if item["source_id"]:
                     output[item["source_id"]] = instance.uuid
             batch.status = "imported"

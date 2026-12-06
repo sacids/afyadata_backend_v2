@@ -5,33 +5,83 @@ From a project's Data view, select a form and choose **Import Data** or
 template contains Data, Fields, Choices, and Import Notes sheets; only Data is
 read during upload.
 
+**Fill Form** and **Import Data** appear together in the project's Forms list,
+including child forms, and in form actions on Data pages. From a parent record,
+choose **Import Data** on the child form. The parent is stored with the upload
+and used automatically when the dataset has no parent column. Preview,
+confirmation, another upload and return-to-data links retain that context.
+A mapped parent column takes precedence and allows rows for multiple parents,
+including when the import was opened from one parent's detail page. Matching
+updates are scoped to each row's parent.
+
 ## Workflow
+
+The import screen has two sections: Dataset preview and Column mapping. Form
+fields, Submission UUID and Parent UUID remain visible. Source ID and Matching
+value are available in the collapsed Advanced options section, alongside date
+and empty-value settings. When there is no parent column, a parent supplied by
+the detail page is visible but locked.
+Import actions appear beside source rows after previewing, with a compact
+create/update summary and confirmation button below the mapping table. Mode and
+match controls sit within Column mapping. The upload area provides a custom file
+picker, selected filename and drag-and-drop feedback.
 
 1. Upload UTF-8 CSV (comma, semicolon, or tab delimited) or Excel `.xlsx`.
 2. Map dataset columns to the target form's fields. Repeated headers remain
    separate columns and are never guessed when ambiguous.
 3. Choose Add New, Update Matches Only, or Add or Update. Updates require an
    explicit matching field and value; ambiguous or duplicate matches are errors.
-4. Validate and preview the proposed actions. All row errors must be corrected.
-5. Confirm the validated batch. Confirmation revalidates the file and current
-   data. The whole import is transactional and repeated confirmation is a no-op.
+4. Browse the uploaded dataset (all columns, 20 rows per page), then preview the
+   proposed creates/updates. No submissions are written during preview.
+5. Confirm the previewed batch. Confirmation checks the mapping, matching keys,
+   parent links and current data again. The whole import is transactional and
+   repeated confirmation is a no-op.
 
-Unmapped fields are retained on updates. Calculations, relevance, constraints,
-required fields, and cascading choices use the existing web-form validation
-service. Option codes or unambiguous translated labels are accepted; labels are
-resolved within their parent filter. Multiple choices accept JSON arrays or
-semicolon-separated values. Dates use ISO format or the explicitly selected
-source date format. Number/date fields can optionally treat NA/N/A/NULL as empty.
+Form-field validation is currently disabled for dataset imports only. Required
+fields, constraints, relevance and cascading choice rules do not block imports
+or clear supplied values. Web filling and editing still use normal validation.
+Valid numbers/dates and known choice labels are converted where possible; values
+that cannot be converted are kept as supplied and shown as nonblocking notices.
+Calculations are attempted; unsupported calculations produce notices and retain
+existing values. Unmapped fields and extra JSON answers are retained on updates.
+Number/date fields can optionally treat NA/N/A/NULL as empty.
+
+Permissions, file limits, unambiguous matching, duplicate identifiers and valid
+parent relationships remain mandatory. Existing previews from before this
+policy change must be previewed again before confirming. Imported data may not
+pass normal web-form validation when subsequently edited.
 
 ## Identifiers and Parent Records
 
+- `_uuid`: optional supplied submission UUID. A `UUID` column is automatically
+  mapped here. Valid supplied UUIDs become `FormData.uuid` and `original_uuid`
+  on creates; blank values still generate a new UUID. IDs are normalized to the
+  standard hyphenated UUID representation. Duplicate/invalid UUIDs and reuse of
+  existing UUIDs (including deleted records) are import issues, not form rules.
+  Updates never change an existing UUID. Add or Update can match by this column
+  when Submission UUID is selected.
 - `_source_id`: optional external key for the imported submission, retained in
-  the import audit. Existing source IDs cannot silently be reassigned.
+  the import audit. Existing source IDs cannot silently be reassigned. On a form
+  titled Farm, `Farm ID` is suggested as a source ID. This is not the internal
+  numeric database primary key and does not add fields to the form definition.
 - `_match_key`: value of the selected match field. A mapped form field can supply
   its own matching value, or `_source_id` can supply Imported Source ID matching.
 - `_parent_id`: an existing parent submission UUID or source ID from an earlier
   completed import. The parent must belong to the same project and a directly
   related parent form. Import parents before children.
+
+`parent_id` and `Parent UUID` headers are recognized automatically. A header such
+as `Linkage Owner UUID` is also recognized when Owner is a directly related
+parent form. For linked Owner/Farm datasets, import Owner first with its UUIDs,
+then import Farm with UUID, Farm ID and Linkage Owner UUID mapped to `_uuid`,
+`_source_id` and `_parent_id`. A file can contain multiple parents, even when
+Import Data was opened from one parent's detail page. The mapped parent column
+takes precedence, and every row must contain a valid related parent identifier;
+blank cells do not fall back to the opened parent. Without a parent column, the
+detail-page parent is used for every row. Update matching is scoped to each row's
+parent. Farm-style non-root forms require a parent even
+when their workflow role is ROOT. Pending previews from the older import policy
+must be previewed again before confirming.
 
 An upload targets one form. A dataset mixing owner, farm, and animal attributes
 may require separate imports and explicit parent links. Unmapped source columns
@@ -69,3 +119,8 @@ new migration in that process.
 
 Schedule `python manage.py purge_dataset_imports` daily to remove expired,
 unconfirmed uploads. Completed audit records are not removed by that command.
+
+After changing static assets, run `python manage.py collectstatic --noinput`.
+The development `runserver` autoreloader watches the generated manifest and
+restarts to refresh cached asset indexes. Production workers and servers using
+`--noreload` must still be restarted after collection.

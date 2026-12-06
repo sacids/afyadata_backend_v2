@@ -230,7 +230,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
             "name": "actions",
             "title": "Action",
             "visible": True,
-            "className": "w-12 text-left",
+            "className": "min-w-[220px] text-left",
             "placeholder": "True",
             "searchable": False,
         },
@@ -288,11 +288,18 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
         )
 
         action_bits = []
-        action_bits.append(
-            '<a href="{}" title="Fill form" class="inline-flex items-center justify-center w-7 h-7 p-1 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer">'
-            '<i class="bx bx-edit bx-xs"></i>'
-            '</a>'.format(reverse("projects:form-fill", kwargs={"pk": obj.id}))
-        )
+        if obj.active:
+            action_bits.append(
+                '<a href="{}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-100 px-2 py-1.5 text-xs text-emerald-700 hover:bg-emerald-200">'
+                '<i class="bx bx-edit" aria-hidden="true"></i> Fill Form'
+                '</a>'.format(reverse("projects:form-fill", kwargs={"pk": obj.id}))
+            )
+            if self.request.user.has_perm("projects.add_formdata") or self.request.user.has_perm("projects.change_formdata"):
+                action_bits.append(
+                    '<a href="{}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-100 px-2 py-1.5 text-xs text-emerald-700 hover:bg-emerald-200">'
+                    '<i class="bx bx-upload" aria-hidden="true"></i> Import Data'
+                    '</a>'.format(reverse("projects:form-data-import", kwargs={"pk": obj.id}))
+                )
         if self.request.user.has_perm("projects.change_formdefinition"):
             action_bits.extend(
                 [
@@ -311,7 +318,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
                 '</a>'
             )
         row["actions"] = (
-            f'<div class="flex items-center gap-1.5 text-[.50rem]">{"".join(action_bits)}</div>'
+            f'<div class="flex flex-wrap items-center gap-1.5 text-[.50rem]">{"".join(action_bits)}</div>'
             if action_bits
             else ""
         )

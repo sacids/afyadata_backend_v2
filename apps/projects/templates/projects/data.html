@@ -23,6 +23,10 @@
 
                             <p class="text-xs" :class="activeFormId === val.id ? 'text-orange-600' : 'text-gray-500'"
                                 x-text="val.code"></p>
+                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                                <a x-show="val.fill_url" :href="val.fill_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-plus" aria-hidden="true"></i> Fill Form</a>
+                                <a x-show="val.import_url" :href="val.import_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
+                            </div>
                         </div>
                     </div>
                 </template>
