@@ -1,5 +1,7 @@
+import csv
 import io
 import json
+import uuid
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -212,6 +214,81 @@ class DatasetImportFlowTests(TestCase):
         self.assertNotIn("double_count", headers)
         self.assertIn("Choices", book.sheetnames)
         book.close()
+
+    def test_templates_only_include_basic_identifiers_and_relevant_parent_column(self):
+        root_headers = next(csv.reader(io.StringIO(self.importer.template("csv").decode("utf-8-sig"))))
+        self.assertEqual(root_headers[0], "_uuid")
+        self.assertNotIn("_parent_id", root_headers)
+        self.assertNotIn("_source_id", root_headers)
+        self.assertNotIn("_match_key", root_headers)
+        child, _ = self.child_fixture()
+        importer = FormDatasetImporter(child, self.user)
+        headers = next(csv.reader(io.StringIO(importer.template("csv").decode("utf-8-sig"))))
+        self.assertEqual(headers, ["_uuid", "_parent_id", "animal_id"])
+
+    def test_excel_template_has_styles_field_guide_and_nonblocking_choice_dropdowns(self):
+        book = load_workbook(io.BytesIO(self.importer.template("xlsx")))
+        data = book["Data"]
+        self.assertEqual(book.sheetnames, ["Data", "Fields", "Choices", "Import Notes"])
+        self.assertEqual(data.freeze_panes, "B2")
+        self.assertFalse(data.sheet_view.showGridLines)
+        self.assertEqual(data["A1"].fill.fgColor.rgb, "000F766E")
+        self.assertEqual(data["A2"].number_format, "@")
+        self.assertEqual(data.max_row, 2)
+        self.assertTrue(all(cell.value is None for cell in data[2]))
+        for sheet in book:
+            for row in sheet:
+                for cell in row:
+                    for side in (cell.border.left, cell.border.right, cell.border.top, cell.border.bottom):
+                        self.assertEqual(side.style, "thin")
+                        self.assertEqual(side.color.rgb, "00CBD5E1")
+        guides = {row[0]: row for row in book["Fields"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual(guides["_source_id"][-1], "No")
+        self.assertIn("Advanced", guides["_match_key"][4])
+        self.assertEqual(guides["double_count"][-1], "No")
+        self.assertIn("Calculated", guides["double_count"][4])
+        dropdowns = list(data.data_validations.dataValidation)
+        self.assertEqual(len(dropdowns), 2)
+        for dropdown in dropdowns:
+            self.assertFalse(dropdown.showErrorMessage)
+            self.assertTrue(dropdown.allow_blank)
+            self.assertIn(dropdown.formula1.lstrip("="), book.defined_names)
+        book.close()
+
+    def test_customized_root_template_can_be_filled_previewed_and_imported(self):
+        book = load_workbook(io.BytesIO(self.importer.template("xlsx")))
+        headers = [cell.value for cell in book["Data"][1]]
+        identifier = str(uuid.uuid4())
+        values = {"_uuid": identifier, "farm_code": "00017", "count": 3, "district": "D01", "ward": "W01"}
+        for key, value in values.items():
+            book["Data"].cell(row=2, column=headers.index(key) + 1, value=value)
+        content = io.BytesIO()
+        book.save(content)
+        book.close()
+        dataset = read_dataset(SimpleUploadedFile("filled.xlsx", content.getvalue()))
+        configuration = self.configuration(self.importer.suggest_mapping(dataset["headers"]))
+        prepared, errors = self.importer.review(dataset, configuration)
+        self.assertEqual(errors, [])
+        self.assertEqual(prepared[0]["data"]["farm_code"], "00017")
+        self.assertIsNone(prepared[0]["parent"])
+        batch = FormDataImportBatch.objects.create(form=self.form, user=self.user, filename="filled.xlsx", definition_hash=definition_hash(self.form), dataset=dataset, configuration=configuration, status="previewed")
+        self.importer.commit(batch.pk, "verified")
+        self.assertEqual(FormData.objects.get(uuid=identifier).form_data["double_count"], 6)
+
+    def test_child_template_roundtrip_maps_each_parent_uuid(self):
+        child, parent = self.child_fixture()
+        other = self.create_record("PARENT02")
+        importer = FormDatasetImporter(child, self.user)
+        book = load_workbook(io.BytesIO(importer.template("xlsx")))
+        book["Data"].append([str(uuid.uuid4()), parent.uuid, "A01"])
+        book["Data"].append([str(uuid.uuid4()), other.uuid, "A02"])
+        content = io.BytesIO()
+        book.save(content)
+        book.close()
+        dataset = read_dataset(SimpleUploadedFile("children.xlsx", content.getvalue()))
+        prepared, errors = importer.review(dataset, self.configuration(importer.suggest_mapping(dataset["headers"])))
+        self.assertEqual(errors, [])
+        self.assertEqual([row["parent"].uuid for row in prepared], [parent.uuid, other.uuid])
 
     def test_upload_map_preview_confirm_endpoints(self):
         url = reverse("projects:form-data-import", args=[self.form.pk])

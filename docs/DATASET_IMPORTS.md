@@ -5,6 +5,21 @@ From a project's Data view, select a form and choose **Import Data** or
 template contains Data, Fields, Choices, and Import Notes sheets; only Data is
 read during upload.
 
+Templates start with Submission UUID (`_uuid`), followed by Parent UUID
+(`_parent_id`) for child forms only, then the editable form fields. Source ID
+and Matching value are advanced optional columns: add `_source_id` or
+`_match_key` manually if needed. Root templates omit the parent column so blank
+parent cells do not accidentally trigger parent-link validation.
+
+Excel templates use styled headers, fixed identifier/heading panes, filters,
+text formatting for identifiers, and readable reference sheets. The Fields
+sheet describes each field, its hints and form rules, and why calculated/file
+fields are omitted from Data. Single-choice fields have nonblocking code
+dropdowns referencing Choices; they list all choices, not cascading subsets.
+Multiple selections use semicolon-separated codes or JSON arrays. Import Notes
+explains parent linkage, advanced columns and file limits. No example records
+are included, and row 1 always remains the importable schema header.
+
 **Fill Form** and **Import Data** appear together in the project's Forms list,
 including child forms, and in form actions on Data pages. From a parent record,
 choose **Import Data** on the child form. The parent is stored with the upload

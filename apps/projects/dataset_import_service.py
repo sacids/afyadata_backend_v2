@@ -17,7 +17,10 @@ from django.db.models import Q
 from django.db.models.fields.json import KeyTransform
 from django.utils import timezone
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from .models import FormData, FormDataImportBatch, FormDefinition
 from .web_form_calculations import CalculationError, evaluate_calculation
@@ -172,52 +175,134 @@ class FormDatasetImporter:
         return suggestions
 
     def template(self, kind):
-        columns = list(SPECIAL_FIELDS) + [field["name"] for field in self.fields]
+        child = not self.form.is_root or self.form.form_role != FormDefinition.FormRole.ROOT
+        columns = ["_uuid"] + (["_parent_id"] if child else []) + [field["name"] for field in self.fields]
         if kind == "csv":
             stream = io.StringIO(newline="")
             csv.writer(stream).writerow(columns)
             return b"\xef\xbb\xbf" + stream.getvalue().encode("utf-8")
         book = Workbook()
+        book.properties.title = f"{self.form.title} - Dataset import template"
+        book.properties.creator = "AfyaData"
         data = book.active
         data.title = "Data"
         data.append(columns)
-        data.freeze_panes = "A2"
-        for cell in data[1]:
-            cell.font = Font(bold=True)
-        for column in data.columns:
-            data.column_dimensions[column[0].column_letter].width = 24
-            data.column_dimensions[column[0].column_letter].number_format = "@"
-            data.cell(row=2, column=column[0].column).number_format = "@"
+        data.freeze_panes = "B2"
+        data.auto_filter.ref = f"A1:{get_column_letter(len(columns))}{MAX_ROWS + 1}"
+        data.sheet_properties.tabColor = "15803D"
+        for index, name in enumerate(columns, 1):
+            letter = get_column_letter(index)
+            field = self.by_name.get(name, {})
+            numeric = field.get("type") in {"integer", "int", "decimal", "float"}
+            number_format = "General" if numeric else "@"
+            data.column_dimensions[letter].width = 38 if name.startswith("_") else min(40, max(20, len(name) + 3))
+            data.column_dimensions[letter].number_format = number_format
+            data.cell(row=2, column=index).number_format = number_format
         fields = book.create_sheet("Fields")
-        fields.append(["Column", "Label", "Type", "Required", "Choice filter"])
-        for target in self.targets:
-            fields.append([target["name"], target["label"], target["type"], "Yes" if target["required"] else "No", target.get("choice_filter", "")])
+        fields.append(["Column", "Label", "Type", "Form required", "Entry guidance", "Hint", "Choice filter", "Relevance", "Constraint", "In Data sheet"])
+        metadata_help = {
+            "_uuid": "Optional. Keep an existing or generated UUID; leave blank to generate one on import.",
+            "_parent_id": "Required for each child row. Use the UUID of an existing related parent, or a previously imported parent source ID.",
+            "_source_id": "Advanced. Add this column to Data only when an external source identifier is needed.",
+            "_match_key": "Advanced. Add this column to Data only when supplying a separate update matching value.",
+        }
+        guide_fields = [target for target in self.targets if target["type"] == "metadata"] + [field for field in self.all_fields if not field["is_note"]]
+        for target in guide_fields:
+            name = target["name"]
+            if name in metadata_help:
+                guidance = metadata_help[name]
+                if name == "_parent_id" and not child:
+                    guidance = "Not needed for this root form."
+            elif target["type"] == "calculate" or target.get("calculation"):
+                guidance = "Calculated during import where supported; do not enter a spreadsheet formula."
+            elif target.get("is_file"):
+                guidance = "Not imported from spreadsheet paths. Upload files through the web form."
+            elif target.get("is_select_multiple"):
+                guidance = 'Use codes separated by semicolons or a JSON array, for example ["code1", "code2"].'
+            elif target.get("options"):
+                guidance = "Use a code from Choices. The dropdown lists all choices, not a cascading subset."
+            elif target["type"] in {"date", "datetime", "dateTime"}:
+                guidance = "Use YYYY-MM-DD or select the matching source date format during import."
+            else:
+                guidance = "Enter the value for this field."
+            fields.append([name, target["label"], target["type"], "Yes" if target["required"] else "No", guidance, target.get("hint", ""), target.get("choice_filter", ""), target.get("relevant", ""), target.get("constraint", ""), "Yes" if name in columns else "No"])
         choices = book.create_sheet("Choices")
         choices.append(["Field", "Code", "Label", "Filter attributes"])
-        for field in self.fields:
+        for index, field in enumerate(self.fields, 1):
+            first_row = choices.max_row + 1
             for option in field["options"]:
                 attributes = {k: v for k, v in option["attributes"].items() if v is not None and not k.startswith(("label", "hint")) and k not in {"list_name", "name"}}
                 choices.append([field["name"], cell_text(option["value"]), option["label"], json.dumps(attributes, ensure_ascii=False)])
+            if field["is_select_one"] and field["options"]:
+                range_name = f"ImportChoices{index}"
+                book.defined_names.add(DefinedName(range_name, attr_text=f"'Choices'!$B${first_row}:$B${choices.max_row}"))
+                dropdown = DataValidation(type="list", formula1=f"={range_name}", allow_blank=True)
+                dropdown.showErrorMessage = False
+                dropdown.showInputMessage = True
+                dropdown.promptTitle = "Choice codes"
+                dropdown.prompt = "Choose a code. See Choices for labels and filter attributes. Other supplied values are allowed."
+                data.add_data_validation(dropdown)
+                letter = get_column_letter(columns.index(field["name"]) + 1)
+                dropdown.add(f"{letter}2:{letter}{MAX_ROWS + 1}")
         notes = book.create_sheet("Import Notes")
+        notes.append(["Topic", "Details"])
         for row in [
+            ["Form", self.form.title],
+            ["Template columns", "Keep row 1 as the column headers. Enter values from row 2. Do not insert title or instruction rows in Data."],
             ["Data", "Enter one submission per row. Upload the Data sheet."],
+            ["Parent records", "Each child row needs its own parent UUID or imported parent source ID. A file can contain multiple parents." if child else "This is a root form; no parent column is needed."],
+            ["Advanced columns", "Source ID (_source_id) and Matching value (_match_key) are omitted by default. Add these exact headers to Data if needed."],
             ["_uuid", "Optional supplied submission UUID. Blank cells generate a new UUID. Existing UUIDs are never changed by updates."],
             ["Choices", "Known codes/labels are converted where possible; other values are kept as supplied."],
             ["Form rules", "Required fields, constraints, relevance and choice filters do not block dataset imports."],
             ["Multiple selections", 'Use a JSON array of codes, for example ["cattle", "goat"], or semicolon-separated values.'],
             ["Dates", "Use YYYY-MM-DD, or choose the source date format during upload."],
             ["_source_id", "Optional external identifier retained in the import audit for future matching and parent links."],
+            ["Identifiers", "Keep names, phone numbers and identifiers as Text to preserve leading zeros. Paste generated UUID formulas as values before uploading."],
             ["_match_key", "Value of the selected matching field for updates. May use the mapped field or _source_id when applicable."],
             ["_parent_id", "Parent submission UUID or a source ID from an earlier import of a related parent form."],
             ["Calculated fields", "Calculated where possible. Calculation failures are notices, not import blockers."],
             ["Uploads", "File/image uploads are not imported from spreadsheet paths. Existing files are retained on updates."],
+            ["Limits", f"Up to {MAX_ROWS:,} rows, {MAX_COLUMNS} columns and 5 MB. No sample submissions are included."],
         ]:
             notes.append(row)
+        border_side = Side(style="thin", color="CBD5E1")
+        cell_border = Border(left=border_side, right=border_side, top=border_side, bottom=border_side)
         for sheet in book:
+            sheet.sheet_view.showGridLines = False
+            sheet.freeze_panes = "B2" if sheet is data else "A2"
+            sheet.row_dimensions[1].height = 30
+            sheet.print_title_rows = "1:1"
+            sheet.sheet_properties.pageSetUpPr.fitToPage = True
+            sheet.page_setup.orientation = "landscape"
+            sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+            sheet.page_setup.fitToWidth = 1
+            sheet.page_setup.fitToHeight = 0
+            if sheet is not data:
+                sheet.auto_filter.ref = sheet.dimensions
+                sheet.sheet_properties.tabColor = "64748B"
+                for column in sheet.columns:
+                    sheet.column_dimensions[column[0].column_letter].width = min(70, max(18, max(len(str(cell.value or "")) for cell in column) + 2))
             for row in sheet:
                 for cell in row:
+                    cell.font = Font(name="Calibri", size=11)
+                    cell.border = cell_border
+                    cell.alignment = Alignment(vertical="top", wrap_text=True)
+                    if cell.row == 1:
+                        color = "0F766E" if sheet is data and cell.value in SPECIAL_FIELDS else "166534" if sheet is data else "475569"
+                        cell.fill = PatternFill("solid", fgColor=color)
+                        cell.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+                    elif sheet is not data:
+                        cell.fill = PatternFill("solid", fgColor="F1F5F9" if cell.row % 2 == 0 else "FFFFFF")
                     if isinstance(cell.value, str):
                         cell.data_type = "s"
+            if sheet is not data:
+                for row_index in range(2, sheet.max_row + 1):
+                    lines = max(
+                        sum(max(1, math.ceil(len(line) / max(10, int(sheet.column_dimensions[cell.column_letter].width) - 2))) for line in str(cell.value or "").split("\n"))
+                        for cell in sheet[row_index]
+                    )
+                    sheet.row_dimensions[row_index].height = min(409, max(30, lines * 14 + 10))
         output = io.BytesIO()
         book.save(output)
         book.close()
