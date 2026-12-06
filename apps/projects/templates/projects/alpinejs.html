@@ -230,8 +230,14 @@
                 }
             },
 
-            exportData(form_id) {
-                window.location.href = `/projects/forms/${form_id}/data/export${this.buildLangQuery()}`;
+            get activeFormHasChildren() {
+                return !!this.forms.find(form => String(form.id) === String(this.activeFormId))?.has_children;
+            },
+
+            exportData(form_id, includeChildren = false) {
+                const query = new URLSearchParams(this.buildLangQuery());
+                if (includeChildren) query.set('include_children', '1');
+                window.location.href = `/projects/forms/${form_id}/data/export?${query.toString()}`;
             },
 
             //load form_defn

@@ -93,6 +93,15 @@ Project Data lists root and child forms. Selecting a child there displays its
 submissions across all parents. A parent's detail page still shows only its own
 children, with a View all data link to the complete child dataset.
 
+The Export menu offers Data only and, for forms with child relationships, With
+children. Data only includes the submission UUID and Parent UUID. With children
+includes prefixed columns for each related form and repeats ancestor values for
+each child row, including nested descendants. Separate sibling branches produce
+separate rows, not a Cartesian product. Parents without children remain as rows
+with blank child columns. Deleted submissions are excluded. Exporting from a
+submission detail page is limited to that submission or the selected child
+dataset under it; exporting from Project Data includes the whole selected form.
+
 Root and child form-data tables place pagination at the top-right and the
 rows-per-page selector at the left (10, 25, 50, 100 or All; default 25). Search
 is also in the top toolbar; the submission-count footer is hidden. Search and page size are retained

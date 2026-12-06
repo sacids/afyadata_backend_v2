@@ -22,6 +22,7 @@ from django.shortcuts import render
 from django.contrib import messages
 from django.conf import settings
 from django.utils.safestring import mark_safe
+from django.utils.text import slugify
 from django.db import transaction
 from django.contrib.auth.models import Group
 from django.db.models import Q
@@ -40,6 +41,7 @@ from django.http import JsonResponse, HttpResponse
 from . import x2jform
 from . import utils
 from .web_form_service import parent_submission_for, related_child_forms
+from .data_export import export_rows
 
 from .models import Project, ProjectMember, FormDefinition, FormData
 from .forms import *
@@ -1236,34 +1238,24 @@ class SurveyDataExportView(PermissionRequiredMixin, generic.View):
     def get(self, request, *args, **kwargs):
         # get form
         cur_form = get_accessible_survey_or_404(request.user, kwargs["pk"])
-        data = utils.load_json(cur_form.form_defn)
-        lang = request.GET.get("lang") or None
-        if lang and lang not in data.get("languages", []):
-            lang = None
-
-        tbl_header_dict = utils.get_table_header(data, lang=lang)  # {key: label}
-        header_keys = list(tbl_header_dict.keys())
-
-        # get data
-        adata = FormData.objects.filter(form_id=cur_form.id)
+        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).order_by("pk")
 
         if "parent_id" in request.GET and request.GET["parent_id"]:
             adata = adata.filter(parent_id=request.GET["parent_id"])
 
+        if request.GET.get("submission_id"):
+            adata = adata.filter(uuid=request.GET["submission_id"])
+
         # create filename
         now = datetime.now()
-        filename = f"{cur_form.title.replace(' ', '_')}_{now.strftime('%Y%m%d_%H%M%S')}.csv"
 
         # create csv response
         response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.csv"'
+        filename = f"{slugify(cur_form.title) or 'form'}_{now.strftime('%Y%m%d_%H%M%S')}.csv"
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow(["UUID"] + [tbl_header_dict[k] for k in header_keys])
-        for item in adata:
-            row_uuid = str(item.uuid)
-            row = [row_uuid] + [item.form_data.get(k, '') for k in header_keys]
-            writer.writerow(row)
+        writer.writerows(export_rows(cur_form, adata, language=request.GET.get("lang"), include_children=request.GET.get("include_children") == "1"))
 
         return response
 

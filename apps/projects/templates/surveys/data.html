@@ -96,6 +96,7 @@
                         </div>
 
                         <div class="flex min-w-0 flex-wrap items-center gap-3">
+                            {% include 'surveys/data/_export_controls.html' %}
                             <template x-if="availableLanguages.length > 0">
                                 <div class="flex items-center gap-2">
                                     <label for="language-select"
@@ -155,10 +156,6 @@
                                     </button>
                                     <a :href="`/projects/forms/${activeFormId}/data/location-summary`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-map-alt" aria-hidden="true"></i> Location Summary</a>
 
-                                    <button type="button" @click="exportData(activeFormId)"
-                                        class="inline-flex items-center rounded-md border border-green-700 bg-white px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-700 hover:text-white">
-                                        <i class='bx bxs-file-export px-1'></i> Export
-                                    </button>
                                     {% if perms.projects.add_formdata or perms.projects.change_formdata %}
                                     <a :href="`/projects/forms/${activeFormId}/data/import?parent_id=${encodeURIComponent(parentId)}`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
                                     {% endif %}

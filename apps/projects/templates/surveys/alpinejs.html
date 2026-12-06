@@ -535,8 +535,16 @@
                 }
             },
 
-            exportData(form_id) {
-                const query = new URLSearchParams({ parent_id: this.parentId });
+            get activeFormHasChildren() {
+                return String(this.activeFormId) === String(this.currentData.id)
+                    ? this.forms.length > 0
+                    : !!this.forms.find(form => String(form.id) === String(this.activeFormId))?.has_children;
+            },
+
+            exportData(form_id, includeChildren = false) {
+                const query = new URLSearchParams(String(form_id) === String(this.currentData.id)
+                    ? {submission_id: this.parentId} : {parent_id: this.parentId});
+                if (includeChildren) query.set('include_children', '1');
                 if (this.selectedLanguage) {
                     query.set('lang', this.selectedLanguage);
                 }
