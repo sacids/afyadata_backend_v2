@@ -23,6 +23,14 @@ from apps.accounts.utils import is_admin_user
 # Create your views here.
 class DashboardView(generic.TemplateView):
     template_name = "dashboard/index.html"
+    extra_context = {
+        "title_action": {
+            "label": "Disease Prevalence",
+            "url": "https://w8.ooda.work",
+            "icon": "bx bx-line-chart",
+            "new_tab": True,
+        },
+    }
 
     @method_decorator(login_required)
     def dispatch(self, *args, **kwargs):

@@ -1,0 +1,33 @@
+.dashboard { width: 100%; max-width: 1280px; min-width: 0; box-sizing: border-box; margin: 0 auto; padding: 16px 24px; color: #1f2937; letter-spacing: 0; }
+.dash-stats { gap: 12px; margin-bottom: 16px; }
+.dash-stat { min-width: 0; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 6px; }
+.dash-stat h2 { margin: 0; color: #64748b; font-size: 11px; font-weight: 500; }
+.dash-stat strong { display: block; margin-top: 5px; font-size: 22px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.dash-stat p { margin: 5px 0 0; color: #64748b; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.dash-chart-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; }
+.dash-list-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.dash-panel { min-width: 0; padding: 14px 0; border-bottom: 1px solid #e2e8f0; }
+.dash-panel header h2 { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.dash-panel header p { margin: 2px 0 0; color: #64748b; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.dash-chart { width: 100%; min-width: 0; height: 220px; margin-top: 8px; }
+.dash-list { margin-top: 8px; }
+.dash-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+.dash-row:last-child { border-bottom: 0; }
+.dash-row-main { min-width: 0; }
+.dash-row h3 { margin: 0; font-size: 12px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.dash-row p { margin: 2px 0 0; color: #64748b; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.dash-status, .dash-count { flex-shrink: 0; padding: 3px 6px; border-radius: 4px; font-size: 10px; font-weight: 500; line-height: 1.5; }
+.dash-status-active { background: #ecfdf5; color: #166534; }
+.dash-status-inactive { background: #fef2f2; color: #b91c1c; }
+.dash-count { background: #fef2f2; color: #991b1b; }
+.dash-date { flex-shrink: 0; color: #64748b; text-align: right; font-size: 10px; line-height: 1.5; }
+.dash-date span { display: block; }
+.dash-empty { padding: 18px 0; color: #64748b; font-size: 12px; }
+@media (max-width: 767px) {
+    .dashboard { padding: 14px 16px; }
+    .dash-chart-grid, .dash-list-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .dash-stats { gap: 8px; margin-bottom: 8px; }
+    .dash-stat { padding: 10px; }
+    .dash-stat strong { font-size: 20px; }
+}
+@media (max-width: 639px) { .dash-chart { height: 200px; } }
