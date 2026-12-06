@@ -1342,7 +1342,7 @@ class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
     def get(self, request, *args, **kwargs):
         # get form data
         data_id = kwargs["data_id"]
-        form_data = FormData.objects.get(uuid=data_id)
+        form_data = get_object_or_404(FormData, uuid=data_id, deleted=0)
         get_accessible_project_or_404(request.user, form_data.form.project.pk)
         form_definition = utils.load_json(form_data.form.form_defn)
         localized_form_title = (

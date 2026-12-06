@@ -87,6 +87,25 @@ An upload targets one form. A dataset mixing owner, farm, and animal attributes
 may require separate imports and explicit parent links. Unmapped source columns
 are not added to the form definition or stored as arbitrary answers.
 
+## Browsing Submissions
+
+Root and child form-data tables place pagination at the top-right and the
+rows-per-page selector at the left (10, 25, 50, 100 or All; default 25). Search
+is also in the top toolbar; the submission-count footer is hidden. Search and page size are retained
+when refreshing the same form after deletion or a language change, and reset
+when switching forms. Checkbox selection follows the currently filtered page.
+
+## Removing Submissions
+
+Users with `projects.delete_formdata` can delete one table row with its trash
+action or select rows with checkboxes and choose **Delete selected**. The header
+checkbox selects the current page; selections are retained across table pages
+and cleared when changing forms or reloading data. Confirmation is required.
+Deletion is audited soft deletion, not permanent removal. Child-table actions
+are scoped to the current parent. A selection containing missing, ambiguous or
+out-of-scope submissions is rejected in full, as is deletion of a parent with
+remaining child submissions. Delete those children first.
+
 ## Limits and Access
 
 - Maximum file size: 5 MB; maximum rows: 5,000; maximum columns: 200.

@@ -1,6 +1,7 @@
 {% extends 'layouts/base.html' %}
 {% load static %}
 {% load humanize %}
+{% block extra-css %}<link rel="stylesheet" href="{% static 'css/form_data_table.css' %}">{% endblock %}
 
 {% block content %}
 
@@ -160,6 +161,7 @@
                                     {% if perms.projects.add_formdata or perms.projects.change_formdata %}
                                     <a :href="`/projects/forms/${activeFormId}/data/import?parent_id=${encodeURIComponent(parentId)}`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
                                     {% endif %}
+                                    {% include 'surveys/data/_delete_controls.html' %}
                                     <details class="relative" x-show="viewMode === 'table' && tableColumns.length > 0 && !tableLoading && !tableError" @click.outside="$el.removeAttribute('open')" @keydown.escape="$el.removeAttribute('open')">
                                         <summary class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100">
                                             <i class="bx bx-columns" aria-hidden="true"></i> Columns
@@ -187,6 +189,7 @@
                     </div>
 
                     <div id="content_area" class="p-5">
+                        {% include 'surveys/data/_delete_feedback.html' %}
                         <!-- Detail View -->
                         <div x-show="tabId === 'information'" x-transition>
                             <div class="space-y-6">
@@ -542,6 +545,7 @@
 {% block extra-js %}
 {{ cur_data_json|json_script:"current-data" }}
 {{ children_forms_json|json_script:"children-forms" }}
+<script src="{% static 'js/surveys/form_data_actions.js' %}"></script>
 
 {% include 'surveys/alpinejs.html' %}
 

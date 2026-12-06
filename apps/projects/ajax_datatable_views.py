@@ -251,7 +251,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
         return self.request.user.has_perm("projects.change_formdefinition") or self.request.user.has_perm("projects.delete_formdefinition")
 
     def customize_row(self, row, obj):
-        form_data = FormData.objects.filter(form=obj).count()
+        form_data = FormData.objects.filter(form=obj, deleted=0).count()
         row["submission_count"] = (
             f'<span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{form_data}</span>'
         )

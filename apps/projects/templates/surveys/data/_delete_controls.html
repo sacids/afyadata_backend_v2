@@ -1,0 +1,6 @@
+{% if perms.projects.delete_formdata %}
+<div x-show="viewMode === 'table'" class="inline-flex flex-wrap items-center gap-2">
+    <button type="button" @click="deleteSubmissions(selectedDataIds)" :aria-label="'Delete selected (' + selectedDataIds.length + ')'" :disabled="deletingData || !selectedDataIds.length" class="inline-flex min-w-[150px] items-center justify-center gap-1 rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"><i class="bx bx-trash" aria-hidden="true"></i> Delete selected (<span x-text="selectedDataIds.length"></span>)</button>
+    <button type="button" x-show="selectedDataIds.length" @click="clearDataSelection()" :disabled="deletingData" title="Clear selection" aria-label="Clear selection" class="inline-flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 text-gray-600"><i class="bx bx-x" aria-hidden="true"></i></button>
+</div>
+{% endif %}

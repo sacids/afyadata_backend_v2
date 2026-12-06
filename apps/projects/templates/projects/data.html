@@ -1,6 +1,7 @@
 {% extends 'layouts/base.html' %}
 {% load static %}
 {% load humanize %}
+{% block extra-css %}<link rel="stylesheet" href="{% static 'css/form_data_table.css' %}">{% endblock %}
 
 {% block content %}
 
@@ -86,11 +87,13 @@
                                 <a :href="`/projects/forms/${activeFormId}/data/import`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
                                 <a :href="`/projects/forms/${activeFormId}/data/import/template?format=xlsx`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-download" aria-hidden="true"></i> Template</a>
                                 {% endif %}
+                                {% include 'surveys/data/_delete_controls.html' %}
                             </div>
                         </template>
                     </div>
 
                     <div id="content_area" class="p-5">
+                        {% include 'surveys/data/_delete_feedback.html' %}
                         <!-- TABLE VIEW -->
                         <div x-show="viewMode === 'table'" x-transition>
                             <div class="relative overflow-x-auto">
@@ -124,6 +127,7 @@
 
 {% block extra-js %}
 {{ forms_json|json_script:"root-forms" }}
+<script src="{% static 'js/surveys/form_data_actions.js' %}"></script>
 
 {% include 'projects/alpinejs.html' %}
 
