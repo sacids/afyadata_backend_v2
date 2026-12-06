@@ -36,6 +36,7 @@ urlpatterns = [
     path('forms/<str:pk>/delete', views.SurveyDeleteView.as_view(), name='delete-form'),
     path("forms/<str:pk>/definition", views.form_definition, name="form-definition"),
     path("forms/<str:pk>/fill", web_form_views.WebFormFillView.as_view(), name="form-fill"),
+    path("forms/<str:pk>/fill/parents", web_form_views.WebFormParentOptionsView.as_view(), name="form-fill-parents"),
 
     # OHKR {Reference Data + Form Reactions}
     path('forms/<str:pk>/reference-data', views.SurveyReferenceDataView.as_view(), name='form-reference-data'),

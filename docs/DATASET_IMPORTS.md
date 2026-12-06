@@ -89,6 +89,13 @@ are not added to the form definition or stored as arbitrary answers.
 
 ## Browsing Submissions
 
+Fill Form uses the same compact action styles as import, with links to View Data
+and Import Data. A child form opened directly requires a parent record selected
+from a single Select2 field with remote search and automatic result paging. Opening it
+from a parent detail fixes the link automatically. Editing shows the existing
+parent and does not change that relationship. Parent selection is checked on
+the server as well as in the browser, and retained after field validation errors.
+
 Project Data lists root and child forms. Selecting a child there displays its
 submissions across all parents. A parent's detail page still shows only its own
 children, with a View all data link to the complete child dataset.
