@@ -7,6 +7,7 @@
         const forms = JSON.parse(document.getElementById('children-forms').textContent || "[]");
 
         return {
+            ...formDataActions({canDelete: {% if perms.projects.delete_formdata %}true{% else %}false{% endif %}}),
             title: current_data.title,
             subtitle: current_data.form_title,
             description: current_data.form_title,
@@ -47,6 +48,7 @@
             tableColumns: [],
             columnVisibilityByForm: {},
             dt: null,
+            tableFormId: null,
             form_defn: {},
 
             init() {
@@ -358,7 +360,7 @@
                 if (!column || (!visible && column.visible && this.visibleTableColumnCount() === 1)) return;
                 column.visible = visible;
                 this.columnVisibilityByForm[this.activeFormId] = this.tableColumns.map(item => item.visible);
-                if (this.dt) this.dt.column(index).visible(visible);
+                if (this.dt) this.dt.column(index + (this.canDeleteData ? 1 : 0)).visible(visible);
             },
 
             showAllTableColumns() {
@@ -373,51 +375,46 @@
 
                 // guard: avoid init with no columns
                 if (!Array.isArray(this.form_cols) || this.form_cols.length === 0) return;
+                const tablePreferences = this.dt && String(this.tableFormId) === String(this.activeFormId)
+                    ? {pageLength: this.dt.page.len(), search: {search: this.dt.search()}} : {};
+                this.resetDataSelection();
                 this.prepareTableColumns();
 
                 // destroy safely but keep the table structure
+                $table.off('.formDataActions');
                 if ($.fn.dataTable.isDataTable($table)) {
                     $table.DataTable().clear().destroy();
                 }
+                this.dt = null;
 
                 // rebuild thead so headers match dynamic cols
-                const thead = `<tr>${this.form_cols.map(c => `<th>${c}</th>`).join('')
-                    }</tr>`;
+                const thead = `<tr>${this.deletionTableHeaders()}${this.form_cols.map(c => `<th>${this.dataTableHeader(c)}</th>`).join('')}${this.canDeleteData ? '<th>Actions</th>' : ''}</tr>`;
                 $table.find('thead').html(thead);
                 $table.find('tbody').empty();
 
-                const columns = this.form_cols.map((_, idx) => ({
+                const columns = this.deletionTableColumns(this.form_cols.map((_, idx) => ({
                     data: idx,
                     defaultContent: "",
                     visible: this.tableColumns[idx].visible,
-                }));
+                })));
 
                 this.dt = $table.DataTable({
+                    ...formDataTableOptions(),
+                    ...tablePreferences,
                     data: this.form_data || [],
                     columns,
                     processing: false,
                     autoWidth: false,
                     scrollX: false,
                     order: [],
-                    pageLength: 13,
-                    dom: `
-                        <"flex justify-between items-center py-2 border-b text-sm"
-                            <"flex gap-2 items-center"B>
-                            <"flex items-center"p>
-                        >
-                        t
-                    `,
-                    language: {
-                        search: "",
-                        info: "_PAGE_ of _PAGES_",
-                        emptyTable: "No data available",
-                    },
                     buttons: [],
                 });
+                this.tableFormId = this.activeFormId;
 
                 //make rows clickable (redirect to Django view)
                 const self = this;
-                $('#datatable_form tbody').off('click').on('click', 'tr', function () {
+                $('#datatable_form tbody').off('click.formDataNavigation').on('click.formDataNavigation', 'tr', function (event) {
+                    if ($(event.target).closest('input, button, a, label').length) return;
                     const rowData = self.dt.row(this).data();
                     if (!rowData) return;
 
@@ -427,6 +424,7 @@
 
                 // UX: show pointer cursor on rows
                 $('#datatable_form tbody').addClass('cursor-pointer');
+                this.bindDataDeletion($table);
             },
 
             parseCreatedValue(value) {
@@ -492,6 +490,7 @@
                 const form = this.forms.find(f => String(f.id) === String(form_id))
                     || { id: current_data.id, title: current_data.form_title, description: current_data.form_title };
 
+                this.prepareDataDeletion(form.id);
                 this.activeFormId = form.id;
                 this.viewMode = 'table';
                 this.tabId = '';
@@ -536,8 +535,16 @@
                 }
             },
 
-            exportData(form_id) {
-                const query = new URLSearchParams({ parent_id: this.parentId });
+            get activeFormHasChildren() {
+                return String(this.activeFormId) === String(this.currentData.id)
+                    ? this.forms.length > 0
+                    : !!this.forms.find(form => String(form.id) === String(this.activeFormId))?.has_children;
+            },
+
+            exportData(form_id, includeChildren = false) {
+                const query = new URLSearchParams(String(form_id) === String(this.currentData.id)
+                    ? {submission_id: this.parentId} : {parent_id: this.parentId});
+                if (includeChildren) query.set('include_children', '1');
                 if (this.selectedLanguage) {
                     query.set('lang', this.selectedLanguage);
                 }

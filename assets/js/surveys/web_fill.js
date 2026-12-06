@@ -8,6 +8,7 @@ function webFormFill(initialPage, pageCount) {
         calculationErrors: {},
         choiceFilters: [],
         choiceFilterErrors: {},
+        submitting: false,
 
         init() {
             this.errors = JSON.parse(document.getElementById('web-form-errors')?.textContent || '{}');
@@ -411,6 +412,19 @@ function webFormFill(initialPage, pageCount) {
         },
 
         submitForm(event) {
+            if (this.submitting) {
+                event.preventDefault();
+                return false;
+            }
+            const parent = this.$refs.form.querySelector('[data-parent-link]');
+            if (parent && !parent.value) {
+                event.preventDefault();
+                this.errors = {...this.errors, _web_parent_id: 'Select a parent record to link this submission.'};
+                if (window.jQuery?.fn?.select2 && window.jQuery(parent).hasClass('select2-hidden-accessible')) {
+                    window.jQuery(parent).select2('open');
+                } else parent.focus();
+                return false;
+            }
             this.syncAllFieldStates();
             this.refreshValues();
             this.syncChoiceFilters();
@@ -434,6 +448,7 @@ function webFormFill(initialPage, pageCount) {
                 }
             }
             this.syncAllFieldStates();
+            this.submitting = true;
             return true;
         },
 
@@ -608,4 +623,50 @@ function webFormFill(initialPage, pageCount) {
     };
 }
 
-webFormFill.version = 3;
+webFormFill.version = 5;
+
+function webFormParentLink() {
+    let control = null;
+    return {
+        selectedId: '', error: '',
+        init() {
+            const config = JSON.parse(document.getElementById('web-form-parent-config').textContent);
+            this.selectedId = config.selected?.uuid || '';
+            this.$nextTick(() => {
+                if (!window.jQuery?.fn?.select2) {
+                    this.error = 'Unable to load the parent selector. Reload the page to try again.';
+                    return;
+                }
+                control = window.jQuery(this.$refs.parentSelect);
+                control.select2({
+                    width: '100%',
+                    placeholder: 'Search parent name or UUID',
+                    allowClear: true,
+                    dropdownParent: window.jQuery(this.$el),
+                    ajax: {
+                        url: config.url,
+                        dataType: 'json',
+                        delay: 300,
+                        data: params => ({q: params.term || '', page: params.page || 1}),
+                        processResults: data => ({
+                            results: data.results.map(record => ({id: record.uuid, text: record.label})),
+                            pagination: {more: data.has_more},
+                        }),
+                    },
+                });
+                control.on('change.webParentLink', () => {
+                    this.selectedId = control.val() || '';
+                    this.$dispatch('parent-link-changed');
+                    this.$refs.parentSelect.dispatchEvent(new Event('input', {bubbles: true}));
+                });
+            });
+        },
+        destroy() {
+            if (control) {
+                control.off('.webParentLink');
+                control.select2('destroy');
+                control = null;
+            }
+        },
+    };
+}

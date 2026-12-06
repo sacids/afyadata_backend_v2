@@ -220,7 +220,7 @@ assets before starting Gunicorn.
 
 If the web form reports an outdated controller, inspect the loaded
 `web_fill.<content-hash>.js` response. It must contain `choiceFilterErrors`,
-`calculationErrors`, and `webFormFill.version = 3`. A plain file from an older
+`calculationErrors`, `webFormParentLink`, and `webFormFill.version = 5`. A plain file from an older
 release means the static directory, cache, or application deployment is still
 out of sync. The form deliberately blocks filling rather than running without
 its cascading-selection rules.

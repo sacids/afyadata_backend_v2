@@ -3,6 +3,7 @@ from . import views, utils
 from . import ajax_datatable_views
 from . import web_form_views
 from . import dataset_import_views
+from . import form_data_actions
 from . import location_summary_views
 from . import prevalence_settings_views
 
@@ -35,6 +36,7 @@ urlpatterns = [
     path('forms/<str:pk>/delete', views.SurveyDeleteView.as_view(), name='delete-form'),
     path("forms/<str:pk>/definition", views.form_definition, name="form-definition"),
     path("forms/<str:pk>/fill", web_form_views.WebFormFillView.as_view(), name="form-fill"),
+    path("forms/<str:pk>/fill/parents", web_form_views.WebFormParentOptionsView.as_view(), name="form-fill-parents"),
 
     # OHKR {Reference Data + Form Reactions}
     path('forms/<str:pk>/reference-data', views.SurveyReferenceDataView.as_view(), name='form-reference-data'),
@@ -45,6 +47,7 @@ urlpatterns = [
     path('forms/<str:pk>/data', views.SurveyDataView.as_view(), name='form-data'),
     path('forms/<str:pk>/data/export', views.SurveyDataExportView.as_view(), name="form-data-export"),
     path('forms/<str:pk>/data/import', dataset_import_views.FormDatasetImportView.as_view(), name="form-data-import"),
+    path('forms/<str:pk>/data/delete', form_data_actions.FormDataDeleteView.as_view(), name="form-data-delete"),
     path('forms/<str:pk>/data/import/template', dataset_import_views.FormDatasetTemplateView.as_view(), name="form-data-template"),
     path('forms/<str:pk>/data/import/<uuid:batch_id>', dataset_import_views.FormDatasetImportView.as_view(), name="form-data-import-batch"),
     path('forms/<str:data_id>/data/instance', views.SurveyDataInstanceView.as_view(), name="form-data-instance"),

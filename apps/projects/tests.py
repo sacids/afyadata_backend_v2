@@ -43,10 +43,10 @@ class WebFormStaticAssetTests(SimpleTestCase):
 
 class ChildWebFormTests(SimpleTestCase):
     def setUp(self):
-        self.form = SimpleNamespace(pk="child", project_id="project", form_defn="{}")
+        self.form = SimpleNamespace(pk="child", project_id="project", form_defn="{}", is_root=False, form_role="CHILD")
         self.parent = SimpleNamespace(
-            uuid="parent-record", deleted=0,
-            form=SimpleNamespace(children="12, 34, invalid", project_id="project"),
+            uuid="parent-record", title="Parent record", deleted=0,
+            form=SimpleNamespace(title="Parent", children="12, 34, invalid", project_id="project"),
         )
         self.request = RequestFactory().get("/fill?parent_id=parent-record")
         self.request.user = Mock()

@@ -1,11 +1,12 @@
 {% extends 'layouts/base.html' %}
 {% load static %}
 {% load humanize %}
+{% block extra-css %}<link rel="stylesheet" href="{% static 'css/form_data_table.css' %}">{% endblock %}
 
 {% block content %}
 
 <main class="bg-white min-h-screen" x-data="initData();"
-    x-init="forms.length ? loadTable(forms[0].id) : (title='No forms available', description='Upload a form to view data.')">
+    x-init="forms.length ? loadTable('{{ initial_form_id|escapejs }}') : (title='No forms available', description='Upload a form to view data.')">
     <div class="mx-auto max-w-7xl py-6 px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <!-- Left: Builder / filters -->
@@ -23,6 +24,11 @@
 
                             <p class="text-xs" :class="activeFormId === val.id ? 'text-orange-600' : 'text-gray-500'"
                                 x-text="val.code"></p>
+                            <p x-show="!val.is_root" class="mt-1 text-xs text-gray-500">All parents</p>
+                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                                <a x-show="val.fill_url" :href="val.fill_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-plus" aria-hidden="true"></i> Fill Form</a>
+                                <a x-show="val.import_url" :href="val.import_url" @click.stop class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -74,19 +80,18 @@
                                 </button>
                                 <a :href="`/projects/forms/${activeFormId}/data/location-summary`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-map-alt" aria-hidden="true"></i> Location Summary</a>
 
-                                <button type="button" @click="exportData(activeFormId)"
-                                    class="inline-flex items-center rounded-md border border-green-700 bg-white px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-700 hover:text-white">
-                                    <i class='bx bxs-file-export px-1'></i> Export
-                                </button>
+                                {% include 'surveys/data/_export_controls.html' %}
                                 {% if perms.projects.add_formdata or perms.projects.change_formdata %}
                                 <a :href="`/projects/forms/${activeFormId}/data/import`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-upload" aria-hidden="true"></i> Import Data</a>
                                 <a :href="`/projects/forms/${activeFormId}/data/import/template?format=xlsx`" class="inline-flex items-center gap-1 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700"><i class="bx bx-download" aria-hidden="true"></i> Template</a>
                                 {% endif %}
+                                {% include 'surveys/data/_delete_controls.html' %}
                             </div>
                         </template>
                     </div>
 
                     <div id="content_area" class="p-5">
+                        {% include 'surveys/data/_delete_feedback.html' %}
                         <!-- TABLE VIEW -->
                         <div x-show="viewMode === 'table'" x-transition>
                             <div class="relative overflow-x-auto">
@@ -120,6 +125,7 @@
 
 {% block extra-js %}
 {{ forms_json|json_script:"root-forms" }}
+<script src="{% static 'js/surveys/form_data_actions.js' %}"></script>
 
 {% include 'projects/alpinejs.html' %}
 

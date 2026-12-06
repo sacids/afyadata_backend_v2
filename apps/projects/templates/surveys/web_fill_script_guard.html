@@ -1,6 +1,6 @@
 <script>
 (function () {
-    if (typeof window.webFormFill === 'function' && window.webFormFill.version === 3) return;
+    if (typeof window.webFormFill === 'function' && window.webFormFill.version === 5 && typeof window.webFormParentLink === 'function') return;
     const root = document.querySelector('[data-web-form-root]');
     if (!root) return;
     const backLink = root.querySelector('a');
