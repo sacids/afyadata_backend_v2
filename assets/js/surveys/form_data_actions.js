@@ -17,12 +17,81 @@ function formDataTableOptions() {
 function formDataActions(options) {
     return {
         canDeleteData: options.canDelete,
+        tableColumns: [], columnVisibilityByForm: {}, tableColumnKeys: [], tableImages: {},
         selectedDataIds: [], deletingData: false, deletionError: '', deletionNotice: '',
+        visibleTableColumnCount() { return this.tableColumns.filter(column => column.visible).length; },
+        prepareTableColumns() {
+            let saved = this.columnVisibilityByForm[this.activeFormId];
+            if (!saved) {
+                try { saved = JSON.parse(localStorage.getItem('afyadata:columns:' + this.activeFormId) || '{}'); } catch (_) { saved = {}; }
+            }
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+            this.tableColumns = this.form_cols.map((label, index) => {
+                const key = this.tableColumnKeys[index] || 'column:' + index;
+                return {index, key, label, visible: saved[key] !== false};
+            });
+            if (this.tableColumns.length && !this.visibleTableColumnCount()) this.tableColumns[0].visible = true;
+        },
+        saveTableColumns() {
+            const visibility = Object.fromEntries(this.tableColumns.map(column => [column.key, column.visible]));
+            this.columnVisibilityByForm[this.activeFormId] = visibility;
+            try { localStorage.setItem('afyadata:columns:' + this.activeFormId, JSON.stringify(visibility)); } catch (_) {}
+        },
+        setTableColumnVisibility(index, visible) {
+            const column = this.tableColumns[index];
+            if (!column || (!visible && column.visible && this.visibleTableColumnCount() === 1)) return;
+            column.visible = visible;
+            this.saveTableColumns();
+            if (this.dt) this.dt.column(index + (this.canDeleteData ? 1 : 0)).visible(visible);
+        },
+        showAllTableColumns() {
+            this.tableColumns.forEach(column => { column.visible = true; });
+            this.saveTableColumns();
+            if (this.dt) this.tableColumns.forEach(column => this.dt.column(column.index + (this.canDeleteData ? 1 : 0)).visible(true));
+        },
+        renderDataTableCell(value, type, row, index) {
+            const text = value === null || value === undefined ? '' : Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value);
+            if (type !== 'display') return typeof value === 'number' ? value : text;
+            const urls = this.tableImages[String(row[0])]?.[String(index)] || [];
+            if (urls.length) {
+                const images = document.createElement('span');
+                images.className = 'fd-images';
+                urls.forEach(url => {
+                    let parsed;
+                    try { parsed = new URL(url, window.location.origin); } catch (_) { return; }
+                    if (!['http:', 'https:'].includes(parsed.protocol)) return;
+                    const link = document.createElement('a');
+                    link.href = parsed.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+                    link.title = 'Open full-size image'; link.setAttribute('aria-label', 'Open image: ' + this.form_cols[index]);
+                    const image = document.createElement('img');
+                    image.src = parsed.href; image.alt = this.form_cols[index]; image.width = 40; image.height = 40;
+                    image.loading = 'lazy'; image.referrerPolicy = 'no-referrer'; image.className = 'fd-table-image';
+                    const fallback = document.createElement('span');
+                    fallback.hidden = true; fallback.className = 'fd-image-fallback'; fallback.textContent = text || 'Image unavailable';
+                    link.append(image, fallback); images.append(link);
+                });
+                if (images.childElementCount) return images.outerHTML;
+            }
+            const span = document.createElement('span');
+            span.className = 'fd-cell-value'; span.textContent = text; span.title = text;
+            return span.outerHTML;
+        },
+        bindTableImageErrors(table) {
+            if (table._fdImageError) return;
+            table._fdImageError = event => {
+                if (!event.target.matches('img.fd-table-image')) return;
+                event.target.hidden = true;
+                const fallback = event.target.nextElementSibling;
+                if (fallback) fallback.hidden = false;
+            };
+            table.addEventListener('error', table._fdImageError, true);
+        },
         clearDataSelection() { this.selectedDataIds = []; this.syncDataSelection(); },
         resetDataSelection() { this.selectedDataIds = []; this.syncDataSelection(); },
         prepareDataDeletion(formId) {
             this.resetDataSelection();
             if (String(formId) !== String(this.activeFormId)) {
+                this.tableColumns = []; this.tableColumnKeys = []; this.tableImages = {};
                 this.deletionError = ''; this.deletionNotice = '';
                 if (this.dt) this.dt.clear().draw();
             }
@@ -62,6 +131,7 @@ function formDataActions(options) {
         },
         bindDataDeletion($table) {
             const self = this;
+            this.bindTableImageErrors($table[0]);
             $table.off('.formDataActions');
             if (!this.canDeleteData) return;
             $table.on('change.formDataActions', '.fd-row-select', function () {

@@ -25,7 +25,7 @@ from django.utils.safestring import mark_safe
 from django.utils.text import slugify
 from django.db import transaction
 from django.contrib.auth.models import Group
-from django.db.models import Q
+from django.db.models import Q, OuterRef, Subquery
 
 
 from django.contrib.auth import get_user_model
@@ -40,8 +40,9 @@ from datetime import date, datetime
 from django.http import JsonResponse, HttpResponse
 from . import x2jform
 from . import utils
-from .web_form_service import parent_submission_for, related_child_forms
+from .web_form_service import WebFormDefinitionService, parent_submission_for, related_child_forms
 from .data_export import export_rows
+from .form_data_table import coordinates, display_value, images_from_value, structured_value
 
 from .models import Project, ProjectMember, FormDefinition, FormData
 from .forms import *
@@ -1276,53 +1277,57 @@ class SurveyDataView(PermissionRequiredMixin, generic.DetailView):
             lang = None
         form_title = utils.get_localized_form_title(data, lang=lang) or cur_form.title
 
-        tbl_header_dict = utils.get_table_header(data, lang=lang)
-        header_keys = list(tbl_header_dict.keys())
-
-        # Headers: add UUID column first
-        cols = ["UUID", "Submitted", "Workflow State"] + [(tbl_header_dict[k] or k) for k in header_keys] + ["GPS", "ResponseID"]
-
-        # get data
-        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).order_by("-submitted_at", "-created_at")
-
-        if "parent_id" in request.GET and request.GET["parent_id"]:
+        fields = [field for field in WebFormDefinitionService(cur_form, language=lang).fields() if not field["is_note"]]
+        cols = ["UUID", "Submitted", "Workflow State"] + [field["label"] for field in fields]
+        keys = ["_uuid", "_submitted", "_workflow"] + [field["name"] for field in fields]
+        workflow_state = FormDataWorkflow.objects.filter(form_data_id=OuterRef("pk")).order_by("-created_at", "-pk").values("workflow_state")[:1]
+        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).annotate(table_workflow=Subquery(workflow_state)).prefetch_related("files").order_by("-submitted_at", "-created_at")
+        if request.GET.get("parent_id"):
             adata = adata.filter(parent_id=request.GET["parent_id"])
 
-        # table names
-        tbl_name_dict = utils.get_table_header_name(data)
-        name_keys = list(tbl_name_dict.keys())
-
-        arr_data = []
+        rows, images, extra_images = [], {}, {}
+        field_names = {field["name"]: index + 3 for index, field in enumerate(fields)}
         for item in adata:
-            # use item.uuid (change if your field name is different)
-            row_uuid = str(item.uuid)
-            row_response_id = str(item.response_id)
-            row_gps = item.gps
-            row_created_at = (
-                item.submitted_at.strftime("%d-%m-%Y %H:%M")
-                if item.submitted_at
-                else item.created_at.strftime("%d-%m-%Y %H:%M")
-                if item.created_at
-                else ""
-            )
-
-            #check if attended from workflow data
-            attended = 'Submitted'
-            workflow_data = FormDataWorkflow.objects.filter(form_data=item).order_by("-created_at").first()
-            if workflow_data:
-                attended = workflow_data.workflow_state
-
-            row = [row_uuid, row_created_at, attended] + [item.form_data.get(k) for k in name_keys] + [row_gps, row_response_id]
-            arr_data.append(row)
-
-        return JsonResponse(
-            {
-                "form_title": form_title,
-                "language": lang or utils.get_form_language(data),
-                "cols": cols,
-                "data": arr_data,
-            }
-        )
+            payload = structured_value(item.form_data)
+            payload = payload if isinstance(payload, dict) else {}
+            submitted = item.submitted_at or item.created_at
+            row = [str(item.uuid), submitted.strftime("%d-%m-%Y %H:%M") if submitted else "", item.table_workflow or "Submitted"]
+            row_images = {}
+            for index, field in enumerate(fields, 3):
+                value = payload.get(field["name"])
+                row.append(display_value(value, field))
+                urls = images_from_value(value, field["type"] in {"image", "photo"})
+                if urls:
+                    row_images[str(index)] = urls
+            for attachment in item.files.all():
+                if attachment.file_type != "image" or not attachment.file:
+                    continue
+                urls = images_from_value(attachment.file.url, declared_image=True)
+                if not urls:
+                    continue
+                if attachment.field_name in field_names:
+                    index = str(field_names[attachment.field_name])
+                    row_images[index] = list(dict.fromkeys(row_images.get(index, []) + urls))
+                else:
+                    extra_images.setdefault(str(item.uuid), []).extend(urls)
+            images[str(item.uuid)] = row_images
+            row.extend([coordinates(item.gps) or display_value(item.gps), str(item.response_id) if item.response_id is not None else ""])
+            rows.append(row)
+        if extra_images:
+            image_index = len(cols)
+            cols.append("Images")
+            keys.append("_images")
+            for row in rows:
+                row.insert(image_index, "")
+                urls = extra_images.get(row[0])
+                if urls:
+                    images[row[0]][str(image_index)] = list(dict.fromkeys(urls))
+        cols.extend(["GPS", "ResponseID"])
+        keys.extend(["_gps", "_response_id"])
+        return JsonResponse({
+            "form_title": form_title, "language": lang or utils.get_form_language(data),
+            "cols": cols, "column_keys": keys, "images": images, "data": rows,
+        })
 
 
 class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):

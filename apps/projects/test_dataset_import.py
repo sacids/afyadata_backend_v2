@@ -600,7 +600,7 @@ class DatasetImportFlowTests(TestCase):
         self.assertEqual(response.url, reverse("projects:form-data-import", args=[child.pk]) + "?parent_id=" + parent.uuid)
         self.assertFalse(FormDataImportBatch.objects.filter(pk=batch.pk).exists())
 
-    def test_fill_and_import_actions_for_root_and_child_forms(self):
+    def test_form_data_actions_are_only_shown_on_data_pages(self):
         from .ajax_datatable_views import FormsAjaxDatatableView
         child, parent = self.child_fixture()
         request = RequestFactory().get("/")
@@ -610,16 +610,26 @@ class DatasetImportFlowTests(TestCase):
         for form in (self.form, child):
             row = {}
             view.customize_row(row, form)
-            self.assertIn("Fill Form", row["actions"])
-            self.assertIn(reverse("projects:form-data-import", args=[form.pk]), row["actions"])
-            self.assertIn("Import Data", row["actions"])
+            for label in ("View Data", "Fill Form", "Import Data"):
+                self.assertNotIn(label, row["actions"])
+            self.assertIn("Edit form", row["actions"])
+            self.assertIn("Integration", row["actions"])
+            self.assertIn("Delete form", row["actions"])
         project_page = self.client.get(reverse("projects:data", args=[self.project.pk]))
         self.assertTrue(project_page.context["forms_json"][0]["fill_url"])
         self.assertTrue(project_page.context["forms_json"][0]["import_url"])
         detail = self.client.get(reverse("projects:form-data-instance", args=[parent.uuid]))
         child_link = detail.context["children_forms_json"][0]
         self.assertEqual(child_link["import_url"], reverse("projects:form-data-import", args=[child.pk]) + "?parent_id=" + parent.uuid)
-        self.assertContains(detail, "Import Data")
+        for page in (project_page, detail):
+            self.assertContains(page, 'class="mt-3 flex flex-col items-start gap-2"')
+            for icon in ("bx-table", "bx-plus", "bx-upload"):
+                self.assertContains(page, f'class="bx {icon} shrink-0 text-xs" aria-hidden="true"')
+            for label in ("View Data", "Fill Form", "Import Data"):
+                self.assertContains(page, f'title="{label}"')
+                self.assertContains(page, f'aria-label="{label}"')
+                self.assertContains(page, f'>{label}</')
+        self.assertNotContains(detail, "View Data (")
 
     def test_parent_context_enforces_membership_and_relationship(self):
         child, parent = self.child_fixture()

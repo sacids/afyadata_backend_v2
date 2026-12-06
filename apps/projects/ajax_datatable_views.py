@@ -230,7 +230,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
             "name": "actions",
             "title": "Action",
             "visible": True,
-            "className": "min-w-[220px] text-left",
+            "className": "min-w-[110px] text-left",
             "placeholder": "True",
             "searchable": False,
         },
@@ -288,22 +288,6 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
         )
 
         action_bits = []
-        if obj.active:
-            action_bits.append(
-                '<a href="{}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-100 px-2 py-1.5 text-xs text-emerald-700 hover:bg-emerald-200">'
-                '<i class="bx bx-edit" aria-hidden="true"></i> Fill Form'
-                '</a>'.format(reverse("projects:form-fill", kwargs={"pk": obj.id}))
-            )
-            if self.request.user.has_perm("projects.add_formdata") or self.request.user.has_perm("projects.change_formdata"):
-                action_bits.append(
-                    '<a href="{}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-emerald-100 px-2 py-1.5 text-xs text-emerald-700 hover:bg-emerald-200">'
-                    '<i class="bx bx-upload" aria-hidden="true"></i> Import Data'
-                    '</a>'.format(reverse("projects:form-data-import", kwargs={"pk": obj.id}))
-                )
-        action_bits.insert(0,
-            '<a href="{}?form_id={}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-gray-300 px-2 py-1.5 text-xs text-gray-700">'
-            '<i class="bx bx-table" aria-hidden="true"></i> View Data</a>'.format(reverse("projects:data", kwargs={"pk": obj.project_id}), obj.pk)
-        )
         if self.request.user.has_perm("projects.change_formdefinition"):
             action_bits.extend(
                 [

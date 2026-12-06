@@ -45,8 +45,6 @@
             form_data: [],
             tableLoading: false,
             tableError: '',
-            tableColumns: [],
-            columnVisibilityByForm: {},
             dt: null,
             tableFormId: null,
             form_defn: {},
@@ -341,34 +339,6 @@
                 }
             },
 
-            visibleTableColumnCount() {
-                return this.tableColumns.filter(column => column.visible).length;
-            },
-
-            prepareTableColumns() {
-                const saved = this.columnVisibilityByForm[this.activeFormId] || [];
-                this.tableColumns = this.form_cols.map((label, index) => ({
-                    index, label, visible: saved[index] !== false,
-                }));
-                if (this.tableColumns.length && !this.visibleTableColumnCount()) {
-                    this.tableColumns[0].visible = true;
-                }
-            },
-
-            setTableColumnVisibility(index, visible) {
-                const column = this.tableColumns[index];
-                if (!column || (!visible && column.visible && this.visibleTableColumnCount() === 1)) return;
-                column.visible = visible;
-                this.columnVisibilityByForm[this.activeFormId] = this.tableColumns.map(item => item.visible);
-                if (this.dt) this.dt.column(index + (this.canDeleteData ? 1 : 0)).visible(visible);
-            },
-
-            showAllTableColumns() {
-                this.tableColumns.forEach(column => { column.visible = true; });
-                this.columnVisibilityByForm[this.activeFormId] = this.tableColumns.map(() => true);
-                if (this.dt) this.dt.columns().visible(true);
-            },
-
             initDataTable() {
                 const $table = $('#datatable_form');
                 if (!$table.length) return;
@@ -396,6 +366,7 @@
                     data: idx,
                     defaultContent: "",
                     visible: this.tableColumns[idx].visible,
+                    render: (value, type, row) => this.renderDataTableCell(value, type, row, idx),
                 })));
 
                 this.dt = $table.DataTable({
@@ -521,6 +492,8 @@
                     this.description = data.form_title || this.description;
                     this.form_cols = data.cols;
                     this.form_data = data.data;
+                    this.tableColumnKeys = data.column_keys || [];
+                    this.tableImages = data.images || {};
                     const child = this.forms.find(item => String(item.id) === String(requestedFormId));
                     if (child) child.submission_count = data.data.length;
                     this.tableLoading = false;

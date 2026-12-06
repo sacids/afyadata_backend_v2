@@ -1,0 +1,5 @@
+<div class="mt-3 flex flex-col items-start gap-2">
+    <button type="button" @click.stop="loadTable(val.id)" title="View Data" aria-label="View Data" class="inline-flex items-center gap-1 text-xs font-medium text-gray-700 hover:underline"><i class="bx bx-table shrink-0 text-xs" aria-hidden="true"></i><span>View Data</span></button>
+    <a x-show="val.fill_url" :href="val.fill_url" @click.stop title="Fill Form" aria-label="Fill Form" class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-plus shrink-0 text-xs" aria-hidden="true"></i><span>Fill Form</span></a>
+    <a x-show="val.import_url" :href="val.import_url" @click.stop title="Import Data" aria-label="Import Data" class="inline-flex items-center gap-1 text-xs font-medium text-green-700 hover:underline"><i class="bx bx-upload shrink-0 text-xs" aria-hidden="true"></i><span>Import Data</span></a>
+</div>
