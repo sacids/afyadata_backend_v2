@@ -16,6 +16,10 @@ from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile, File
 from django.conf import settings
 
+
+logger = logging.getLogger(__name__)
+
+
 from .models import FormDefinition, FormData, MatchingConfiguration, ProjectQRCode, FormDataFilter
 from django.utils.dateformat import DateFormat
 
@@ -752,3 +756,12 @@ def get_permitted_users_for_created_by(form, created_by_id):
             permitted_users |= data_filter.permitted_users.all()
 
     return permitted_users.distinct()
+
+
+
+
+
+
+
+    
+    

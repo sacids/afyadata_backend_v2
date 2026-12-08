@@ -18,6 +18,12 @@ from apps.projects.utils import snapshot_uploaded_files
 from apps.projects.tasks import save_formdata_files_task
 from apps.accounts.utils import is_admin_user
 
+from apps.projects.services.submission import process_submission
+from apps.workflows.serializers import (
+    FormDataWorkflowSyncSerializer,
+    WorkflowActionLogSyncSerializer,
+)
+
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
@@ -325,7 +331,7 @@ class FormDataView(viewsets.ViewSet):
 
         queryset = FormData.objects.filter(
             form__project_id=project_id,
-            deleted=0,
+            #deleted=0,
         ).select_related("form")
 
         # Apply data synchronization modifiers
@@ -454,9 +460,9 @@ class FormDataView(viewsets.ViewSet):
             )
 
         return created_on
-         
+    
     def create(self, request, *args, **kwargs):
-        """Create new form data coming from mobile app"""
+        """Create new form data coming from mobile app."""
         if not request.data:
             return Response(
                 {"success": False, "message": "Request body is required"},
@@ -517,6 +523,11 @@ class FormDataView(viewsets.ViewSet):
                     uuid=uuid,
                     defaults=defaults,
                 )
+                effects = process_submission(
+                    instance,
+                    is_new=created_flag,
+                    user=request.user if request.user.is_authenticated else None,
+                )
                 if file_snapshots:
                     transaction.on_commit(
                         lambda: save_formdata_files_task.delay(
@@ -532,11 +543,34 @@ class FormDataView(viewsets.ViewSet):
             )
 
             instance.refresh_from_db()
-            
+
+            ctx = {"request": request}
+            affected_serialized = (
+                FormDataSerializer(
+                    effects.affected_records, many=True, context=ctx
+                ).data
+                if effects.affected_records
+                else []
+            )
+            workflow_updates_serialized = (
+                FormDataWorkflowSyncSerializer(
+                    effects.workflow_updates, many=True
+                ).data
+                if effects.workflow_updates
+                else []
+            )
+            workflow_logs_serialized = (
+                WorkflowActionLogSyncSerializer(
+                    effects.workflow_logs, many=True
+                ).data
+                if effects.workflow_logs
+                else []
+            )
+
             response_payload = {
                 "uuid": instance.uuid,
                 "synced": 1,
-                "submitted_at": instance.updated_at.isoformat(),  # or instance.submitted_at
+                "submitted_at": instance.updated_at.isoformat(),
                 "message": (
                     instance.form.response
                     if getattr(instance.form, "response", None)
@@ -546,24 +580,13 @@ class FormDataView(viewsets.ViewSet):
                         else "Form data updated successfully"
                     )
                 ),
+                # NEW: everything the client must upsert locally in one round-trip
+                "affected_records": affected_serialized,
+                "affected_uuids": [r.uuid for r in effects.affected_records],
+                "workflow_updates": workflow_updates_serialized,
+                "workflow_logs": workflow_logs_serialized,
+                "errors": effects.errors,
             }
-
-            # if getattr(instance.form, "response", None):
-            #     response_payload = {
-            #         "uuid": instance.uuid,
-            #         "synced": 1,
-            #         "message": instance.form.response,
-            #     }
-            # else:
-            #     response_payload = {
-            #         "uuid": instance.uuid,
-            #         "synced": 1,
-            #         "message": (
-            #             "Form data created successfully"
-            #             if created_flag
-            #             else "Form data updated successfully"
-            #         ),
-            #     }
 
             return Response(
                 {"success": True, "data": response_payload},
@@ -571,6 +594,7 @@ class FormDataView(viewsets.ViewSet):
             )
 
         except Exception as e:
+            logging.exception("Failed to create/process form data")
             return Response(
                 {"success": False, "message": str(e)},
                 status=status.HTTP_400_BAD_REQUEST,

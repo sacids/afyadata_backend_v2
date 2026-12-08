@@ -1,19 +1,14 @@
 
-import json
+
 import uuid
-from django.db import models, transaction
+from django.db import models
 
 # from django.contrib.gis.db import models  # Use GIS models
 
-from django.contrib.auth.validators import UnicodeUsernameValidator
 #from django.contrib.auth.models import User
-from django.db.models.signals import post_save
-from django.dispatch import receiver
-from django.urls import reverse
 from django.utils import timezone
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-
 
 from datetime import datetime
 
@@ -23,6 +18,7 @@ from django.utils.translation import gettext_lazy as _
 
 
 from django.contrib.auth import get_user_model
+
 User = get_user_model()
 
 from .qr_utils import generate_qr_string
@@ -264,17 +260,13 @@ class FormDefinition(models.Model):
         verbose_name_plural = "3. Form Definitions"
         db_table = "ad_form_definitions"
         
-    
     def save(self, *args, **kwargs):
         # --- Mandatory: Update and Save Version ---
-        # 1. Always set version to current timestamp format
         self.version = datetime.now().strftime("%Y%m%d%H%M%S")
         super().save(*args, **kwargs)
-        
 
     def __str__(self):
-        return self.title if self.title else self.pk
-
+        return self.title if self.title else str(self.pk)
 
 class FormAttachment(models.Model):
     "Model attachment for form definition"
@@ -323,7 +315,6 @@ class FormData(models.Model):
     title = models.CharField(max_length=150, blank=True, null=True)
 
     gps = models.CharField(max_length=150, blank=True, null=True)
-    # gps = models.PointField(srid=4326, null=True, blank=True)
     path = models.TextField(blank=True, null=True)
     form_data = models.JSONField(null=False)
 
@@ -364,137 +355,13 @@ class FormData(models.Model):
     response_id = models.TextField(max_length=200, blank=True, null=True)
     response_json = models.JSONField(null=True, blank=True)
 
+   
     @property
     def int_updated_at(self):
         return self.updated_at.strftime("%Y%m%d%H%M%S")
-     
+
     def save(self, *args, **kwargs):
-        """
-        Override save to handle:
-        1. Base FormData saving and atomic transaction wrapping.
-        2. Workflow initialization on first submission.
-        3. Form role 'CHANGE' processing to clone parent, apply updates, and mark parent deleted.
-        """
-        is_new = self.pk is None
-        
-        # Wrap in transaction to ensure all operations succeed or roll back together
-        with transaction.atomic():
-            super().save(*args, **kwargs)
-
-            # 1. Only attempt to initialize workflow for new submissions
-            if is_new:
-                self.initialize_workflow_if_enabled()
-
-            # 2. Process CHANGE form logic
-            self._handle_change_form_role()
-
-    def _handle_change_form_role(self):
-        """
-        Processes CHANGE role form submissions.
-        Creates a copy of the parent instance, applies field and JSON updates from the
-        CHANGE record, sets the parent as deleted, and saves the newly updated instance.
-        """
-        try:
-            # Step 1: Check Form Role
-            if not self.form or self.form.form_role != FormDefinition.FormRole.CHANGE:
-                return
-
-            # Step 2: Get Parent Instance UUID
-            if not self.parent_id:
-                logger.warning(
-                    f"FormData {self.pk} (UUID: {self.uuid}) has form_role 'CHANGE' but parent_id is missing."
-                )
-                return
-
-            # Step 3: Fetch Parent Instance
-            parent_instance = FormData.objects.filter(uuid=self.parent_id).first()
-            if not parent_instance:
-                logger.error(
-                    f"Parent FormData with UUID '{self.parent_id}' not found for CHANGE record {self.pk}."
-                )
-                return
-
-            # Step 3a: Duplicate the parent instance using Django ORM cloning
-            new_instance = FormData.objects.get(pk=parent_instance.pk)
-            new_instance.pk = None  # Reset primary key to create a new DB record
-            new_instance.id = None  # Reset explicit id field if applicable
-
-            # Assign new UUID and update timestamps/creators
-            new_instance.uuid = str(uuid.uuid4())
-            new_instance.created_at = timezone.now()
-            new_instance.created_by = self.created_by or parent_instance.created_by
-            new_instance.deleted = 0
-
-            # Step 3b: Soft-delete original parent instance
-            parent_instance.deleted = 1
-            parent_instance.save(update_fields=["deleted", "updated_at"])
-
-            # Step 4: Parse CHANGE form's data and update the new instance
-            change_data = self.form_data or {}
-            
-            # Deep copy parent JSON form_data to avoid modifying the original dictionary reference
-            updated_form_data = dict(parent_instance.form_data or {})
-
-            for key, value in change_data.items():
-                if key.startswith("form_data__"):
-                    # Strip prefix and update/add key in the nested JSON form_data dictionary
-                    json_field_name = key[len("form_data__"):]
-                    updated_form_data[json_field_name] = value
-                else:
-                    # Update model field directly if it exists on the model
-                    if hasattr(new_instance, key):
-                        setattr(new_instance, key, value)
-                    else:
-                        logger.debug(
-                            f"Field '{key}' in CHANGE record form_data does not exist on FormData model. Skipping direct field update."
-                        )
-
-            # Assign updated JSON back to new instance
-            new_instance.form_data = updated_form_data
-
-            # Step 5: Save the new updated instance
-            new_instance.save()
-
-            logger.info(
-                f"Successfully applied CHANGE record {self.uuid} to parent {parent_instance.uuid}. "
-                f"New version created with UUID {new_instance.uuid}."
-            )
-
-        except Exception as e:
-            logger.exception(
-                f"Error processing CHANGE form hook for FormData record {self.pk} (UUID: {self.uuid}): {str(e)}"
-            )
-            raise e
-
-    def initialize_workflow_if_enabled(self):
-        """
-        Parses the FormDefinition's form_defn JSON to check for an enabled workflow.
-        If enabled, it creates the initial record in FormDataWorkflow.
-        """
-        from apps.workflows.models import FormDataWorkflow  # Local import to avoid circular dependency
-    
-        form_defn_raw = self.form.form_defn
-        if not form_defn_raw:
-            return
-
-        try:
-            # Parse the JSON stored in the FormDefinition
-            defn_json = json.loads(form_defn_raw)
-            workflow_config = defn_json.get("workflow", {})
-
-            # Check if workflow is explicitly marked as enabled in the JSON
-            if workflow_config.get("enabled") is True:
-                # Use the helper method already defined in FormDataWorkflow
-                # This sets the state to the 'is_initial=True' state defined in DB
-                print(f"Initializing workflow for FormData {self.uuid} based on FormDefinition {self.form.id}")
-                FormDataWorkflow.initialize_for_form_data(
-                    form_data=self,
-                    config=workflow_config,
-                    user=self.created_by
-                )
-        except (json.JSONDecodeError, TypeError, Exception) as e:
-            # Log error or handle silently depending on requirements
-            print(f"Workflow initialization failed for FormData {self.uuid}: {e}")
+        super().save(*args, **kwargs)
 
     class Meta:
         """Meta definition for form data."""
@@ -507,8 +374,8 @@ class FormData(models.Model):
     def __str__(self):
         """Unicode representation of form data."""
         return self.uuid
-
-
+    
+    
 class FormDataFile(models.Model):
     """File attachments linked to a form data record."""
 
@@ -632,7 +499,7 @@ class ProjectQRCode(models.Model):
             + str(self.project.id)
             + "/join/"
         )
-
+        print('join_url:', join_url)
         expires_iso = self.expires_at.isoformat() if self.expires_at else ""
         return generate_qr_string(join_url, str(self.id), expires_iso)
 
@@ -732,3 +599,16 @@ class KnowledgeBase(models.Model):
 
     def __str__(self):
         return self.title
+
+
+
+
+
+
+
+
+
+
+
+
+
