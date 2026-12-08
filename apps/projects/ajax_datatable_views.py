@@ -230,7 +230,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
             "name": "actions",
             "title": "Action",
             "visible": True,
-            "className": "w-12 text-left",
+            "className": "min-w-[110px] text-left",
             "placeholder": "True",
             "searchable": False,
         },
@@ -251,7 +251,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
         return self.request.user.has_perm("projects.change_formdefinition") or self.request.user.has_perm("projects.delete_formdefinition")
 
     def customize_row(self, row, obj):
-        form_data = FormData.objects.filter(form=obj).count()
+        form_data = FormData.objects.filter(form=obj, deleted=0).count()
         row["submission_count"] = (
             f'<span class="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{form_data}</span>'
         )
@@ -288,11 +288,6 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
         )
 
         action_bits = []
-        action_bits.append(
-            '<a href="{}" title="Fill form" class="inline-flex items-center justify-center w-7 h-7 p-1 rounded-md bg-emerald-100 text-emerald-700 hover:bg-emerald-200 cursor-pointer">'
-            '<i class="bx bx-edit bx-xs"></i>'
-            '</a>'.format(reverse("projects:form-fill", kwargs={"pk": obj.id}))
-        )
         if self.request.user.has_perm("projects.change_formdefinition"):
             action_bits.extend(
                 [
@@ -311,7 +306,7 @@ class FormsAjaxDatatableView(ProjectDatatablePermissionMixin, AjaxDatatableView)
                 '</a>'
             )
         row["actions"] = (
-            f'<div class="flex items-center gap-1.5 text-[.50rem]">{"".join(action_bits)}</div>'
+            f'<div class="flex flex-wrap items-center gap-1.5 text-[.50rem]">{"".join(action_bits)}</div>'
             if action_bits
             else ""
         )

@@ -1,0 +1,10 @@
+<table class="di-mapping-table"><colgroup><col class="di-col-field"><col class="di-col-source"><col class="di-col-sample"></colgroup><thead><tr><th scope="col">Form field</th><th scope="col">Dataset column</th><th scope="col">Source sample</th></tr></thead><tbody>
+    {% for field in fields %}<tr>
+        <th scope="row"><span class="di-mapping-label">{% if field.locked %}<i class="bx bx-lock-alt" aria-hidden="true"></i>{% endif %}{% if field.name == '_parent_id' %}Parent UUID{% else %}{{ field.label }}{% endif %}</span><small class="di-field-key">{{ field.name }}</small></th>
+        <td><label class="sr-only" for="map-{{ field.name }}">Dataset column for {{ field.label }}</label>
+            {% if field.locked %}<select id="map-{{ field.name }}" disabled><option>Current parent</option></select>
+            {% else %}<select id="map-{{ field.name }}" name="map_{{ field.name }}" x-model="mapping['{{ field.name|escapejs }}']" {% if not batch %}disabled{% endif %}><option value="">Not mapped</option>{% for column in columns %}<option value="{{ column.index }}" {% if field.selected == column.index %}selected{% endif %}>{{ column.label }}</option>{% endfor %}</select>{% endif %}
+        </td>
+        <td class="di-source-sample">{% if field.locked %}<span title="{{ parent_instance.uuid }}">{{ parent_instance.uuid }}</span>{% else %}<span x-text="sampleFor('{{ field.name|escapejs }}')" :title="sampleFor('{{ field.name|escapejs }}')"></span>{% endif %}</td>
+    </tr>{% endfor %}
+</tbody></table>

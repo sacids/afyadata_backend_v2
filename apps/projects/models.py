@@ -45,6 +45,25 @@ logger = logging.getLogger(__name__)
     
     
 # Create your models here.
+class FormDataImportBatch(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    form = models.ForeignKey("FormDefinition", on_delete=models.CASCADE, related_name="dataset_imports")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="dataset_imports")
+    filename = models.CharField(max_length=255)
+    definition_hash = models.CharField(max_length=64)
+    dataset = models.JSONField(default=dict)
+    configuration = models.JSONField(default=dict)
+    source_records = models.JSONField(default=dict)
+    status = models.CharField(max_length=20, default="uploaded")
+    created_count = models.PositiveIntegerField(default=0)
+    updated_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "ad_form_data_import_batch"
+
+
 class Tag(models.Model):
     """Model definition for tags"""
 
@@ -229,6 +248,8 @@ class FormDefinition(models.Model):
         help_text="Groups with access to this form ",
     )
     allow_ohkr = models.BooleanField(default=False)
+    enable_prevalence = models.BooleanField(default=False, verbose_name="Enable prevalence analysis")
+    prevalence_config = models.JSONField(default=dict, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

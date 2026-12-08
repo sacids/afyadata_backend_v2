@@ -22,9 +22,10 @@ from django.shortcuts import render
 from django.contrib import messages
 from django.conf import settings
 from django.utils.safestring import mark_safe
+from django.utils.text import slugify
 from django.db import transaction
 from django.contrib.auth.models import Group
-from django.db.models import Q
+from django.db.models import Q, OuterRef, Subquery
 
 
 from django.contrib.auth import get_user_model
@@ -39,7 +40,9 @@ from datetime import date, datetime
 from django.http import JsonResponse, HttpResponse
 from . import x2jform
 from . import utils
-from .web_form_service import parent_submission_for, related_child_forms
+from .web_form_service import WebFormDefinitionService, parent_submission_for, related_child_forms
+from .data_export import export_rows
+from .form_data_table import coordinates, display_value, images_from_value, structured_value
 
 from .models import Project, ProjectMember, FormDefinition, FormData
 from .forms import *
@@ -242,6 +245,7 @@ def build_form_data_links(form_pk):
         "Tabular": reverse_lazy("projects:form-data", kwargs={"pk": form_pk}),
         "Charts": reverse_lazy("projects:form-data-charts", kwargs={"pk": form_pk}),
         "Map": reverse_lazy("projects:form-data-map", kwargs={"pk": form_pk}),
+        "Location Summary": reverse_lazy("projects:form-data-location-summary", kwargs={"pk": form_pk}),
     }
 
 
@@ -651,20 +655,26 @@ class ProjectDataView(PermissionRequiredMixin, generic.TemplateView):
         # get project
         project = get_accessible_project_or_404(request.user, kwargs["pk"])
 
-        # get root forms
-        root_forms = FormDefinition.objects.filter(project=project, is_root=True).order_by("code")
+        # Include child forms so their complete datasets can be browsed directly.
+        root_forms = FormDefinition.objects.filter(project=project).order_by("-is_root", "code")
 
         root_forms_json = list(
             root_forms.values(
-                "id", "code", "title", "short_title", "description", "short_description"
+                "id", "code", "title", "short_title", "description", "short_description", "active", "is_root", "children"
             )
         )
+
+        for form in root_forms_json:
+            form["has_children"] = bool((form["children"] or "").strip())
+            form["fill_url"] = reverse("projects:form-fill", kwargs={"pk": form["id"]}) if form["active"] == 1 else ""
+            form["import_url"] = reverse("projects:form-data-import", kwargs={"pk": form["id"]}) if form["active"] == 1 and (request.user.has_perm("projects.add_formdata") or request.user.has_perm("projects.change_formdata")) else ""
 
         # create context
         context = {
             "title": project.title,
             "project": project,
             "forms_json": root_forms_json,
+            "initial_form_id": next((str(form["id"]) for form in root_forms_json if str(form["id"]) == request.GET.get("form_id")), str(root_forms_json[0]["id"]) if root_forms_json else ""),
         }
 
         # breadcrumbs
@@ -747,22 +757,7 @@ class SurveyCreateView(PermissionRequiredMixin, generic.CreateView):
             survey_form = form.save(commit=False)
             survey_form.project = project
             survey_form.created_by = self.request.user
-            cur_obj = form.save()
-
-            # initiate xlsform
-            try:
-                survey_cfg = x2jform.x2jform(cur_obj.xlsform.name, survey_form.title)
-                cur_obj.form_id = survey_cfg["meta"]["form_id"]
-                cur_obj.version = survey_cfg["meta"]["version"]
-                cur_obj.form_defn = json.dumps(survey_cfg)
-                cur_obj.save()
-            except Exception as error:
-                cur_obj.delete()
-                return HttpResponse(
-                    '<div class="bg-red-100 rounded-b text-red-900 rounded-sm text-sm px-4 py-4">Form failed to upload: '
-                    + str(error)
-                    + "</div>"
-                )
+            form.save()
 
             # success response
             return HttpResponse(
@@ -816,19 +811,6 @@ class SurveyUpdateView(PermissionRequiredMixin, generic.UpdateView):
             survey = survey_form.save(commit=False)
             survey.updated_by = self.request.user
             survey.save()
-
-            try:
-                survey_cfg = x2jform.x2jform(survey.xlsform.name, survey.title)
-                survey.form_id = survey_cfg["meta"]["form_id"]
-                survey.version = survey_cfg["meta"]["version"]
-                survey.form_defn = json.dumps(survey_cfg)
-                survey.save()
-            except Exception as error:
-                return HttpResponse(
-                    '<div class="bg-red-100 rounded-b text-red-900 rounded-sm text-sm px-4 py-4">Form failed to upload: '
-                    + str(error)
-                    + "</div>"
-                )
 
             # success response
             return HttpResponse(
@@ -1257,34 +1239,24 @@ class SurveyDataExportView(PermissionRequiredMixin, generic.View):
     def get(self, request, *args, **kwargs):
         # get form
         cur_form = get_accessible_survey_or_404(request.user, kwargs["pk"])
-        data = utils.load_json(cur_form.form_defn)
-        lang = request.GET.get("lang") or None
-        if lang and lang not in data.get("languages", []):
-            lang = None
-
-        tbl_header_dict = utils.get_table_header(data, lang=lang)  # {key: label}
-        header_keys = list(tbl_header_dict.keys())
-
-        # get data
-        adata = FormData.objects.filter(form_id=cur_form.id)
+        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).order_by("pk")
 
         if "parent_id" in request.GET and request.GET["parent_id"]:
             adata = adata.filter(parent_id=request.GET["parent_id"])
 
+        if request.GET.get("submission_id"):
+            adata = adata.filter(uuid=request.GET["submission_id"])
+
         # create filename
         now = datetime.now()
-        filename = f"{cur_form.title.replace(' ', '_')}_{now.strftime('%Y%m%d_%H%M%S')}.csv"
 
         # create csv response
         response = HttpResponse(content_type='text/csv')
-        response['Content-Disposition'] = f'attachment; filename="{filename}.csv"'
+        filename = f"{slugify(cur_form.title) or 'form'}_{now.strftime('%Y%m%d_%H%M%S')}.csv"
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
         writer = csv.writer(response)
-        writer.writerow(["UUID"] + [tbl_header_dict[k] for k in header_keys])
-        for item in adata:
-            row_uuid = str(item.uuid)
-            row = [row_uuid] + [item.form_data.get(k, '') for k in header_keys]
-            writer.writerow(row)
+        writer.writerows(export_rows(cur_form, adata, language=request.GET.get("lang"), include_children=request.GET.get("include_children") == "1"))
 
         return response
 
@@ -1305,53 +1277,57 @@ class SurveyDataView(PermissionRequiredMixin, generic.DetailView):
             lang = None
         form_title = utils.get_localized_form_title(data, lang=lang) or cur_form.title
 
-        tbl_header_dict = utils.get_table_header(data, lang=lang)
-        header_keys = list(tbl_header_dict.keys())
-
-        # Headers: add UUID column first
-        cols = ["UUID", "Submitted", "Workflow State"] + [(tbl_header_dict[k] or k) for k in header_keys] + ["GPS", "ResponseID"]
-
-        # get data
-        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).order_by("-submitted_at", "-created_at")
-
-        if "parent_id" in request.GET and request.GET["parent_id"]:
+        fields = [field for field in WebFormDefinitionService(cur_form, language=lang).fields() if not field["is_note"]]
+        cols = ["UUID", "Submitted", "Workflow State"] + [field["label"] for field in fields]
+        keys = ["_uuid", "_submitted", "_workflow"] + [field["name"] for field in fields]
+        workflow_state = FormDataWorkflow.objects.filter(form_data_id=OuterRef("pk")).order_by("-created_at", "-pk").values("workflow_state")[:1]
+        adata = FormData.objects.filter(form_id=cur_form.id, deleted=0).annotate(table_workflow=Subquery(workflow_state)).prefetch_related("files").order_by("-submitted_at", "-created_at")
+        if request.GET.get("parent_id"):
             adata = adata.filter(parent_id=request.GET["parent_id"])
 
-        # table names
-        tbl_name_dict = utils.get_table_header_name(data)
-        name_keys = list(tbl_name_dict.keys())
-
-        arr_data = []
+        rows, images, extra_images = [], {}, {}
+        field_names = {field["name"]: index + 3 for index, field in enumerate(fields)}
         for item in adata:
-            # use item.uuid (change if your field name is different)
-            row_uuid = str(item.uuid)
-            row_response_id = str(item.response_id)
-            row_gps = item.gps
-            row_created_at = (
-                item.submitted_at.strftime("%d-%m-%Y %H:%M")
-                if item.submitted_at
-                else item.created_at.strftime("%d-%m-%Y %H:%M")
-                if item.created_at
-                else ""
-            )
-
-            #check if attended from workflow data
-            attended = 'Submitted'
-            workflow_data = FormDataWorkflow.objects.filter(form_data=item).order_by("-created_at").first()
-            if workflow_data:
-                attended = workflow_data.workflow_state
-
-            row = [row_uuid, row_created_at, attended] + [item.form_data.get(k) for k in name_keys] + [row_gps, row_response_id]
-            arr_data.append(row)
-
-        return JsonResponse(
-            {
-                "form_title": form_title,
-                "language": lang or utils.get_form_language(data),
-                "cols": cols,
-                "data": arr_data,
-            }
-        )
+            payload = structured_value(item.form_data)
+            payload = payload if isinstance(payload, dict) else {}
+            submitted = item.submitted_at or item.created_at
+            row = [str(item.uuid), submitted.strftime("%d-%m-%Y %H:%M") if submitted else "", item.table_workflow or "Submitted"]
+            row_images = {}
+            for index, field in enumerate(fields, 3):
+                value = payload.get(field["name"])
+                row.append(display_value(value, field))
+                urls = images_from_value(value, field["type"] in {"image", "photo"})
+                if urls:
+                    row_images[str(index)] = urls
+            for attachment in item.files.all():
+                if attachment.file_type != "image" or not attachment.file:
+                    continue
+                urls = images_from_value(attachment.file.url, declared_image=True)
+                if not urls:
+                    continue
+                if attachment.field_name in field_names:
+                    index = str(field_names[attachment.field_name])
+                    row_images[index] = list(dict.fromkeys(row_images.get(index, []) + urls))
+                else:
+                    extra_images.setdefault(str(item.uuid), []).extend(urls)
+            images[str(item.uuid)] = row_images
+            row.extend([coordinates(item.gps) or display_value(item.gps), str(item.response_id) if item.response_id is not None else ""])
+            rows.append(row)
+        if extra_images:
+            image_index = len(cols)
+            cols.append("Images")
+            keys.append("_images")
+            for row in rows:
+                row.insert(image_index, "")
+                urls = extra_images.get(row[0])
+                if urls:
+                    images[row[0]][str(image_index)] = list(dict.fromkeys(urls))
+        cols.extend(["GPS", "ResponseID"])
+        keys.extend(["_gps", "_response_id"])
+        return JsonResponse({
+            "form_title": form_title, "language": lang or utils.get_form_language(data),
+            "cols": cols, "column_keys": keys, "images": images, "data": rows,
+        })
 
 
 class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
@@ -1365,7 +1341,7 @@ class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
     def get(self, request, *args, **kwargs):
         # get form data
         data_id = kwargs["data_id"]
-        form_data = FormData.objects.get(uuid=data_id)
+        form_data = get_object_or_404(FormData, uuid=data_id, deleted=0)
         get_accessible_project_or_404(request.user, form_data.form.project.pk)
         form_definition = utils.load_json(form_data.form.form_defn)
         localized_form_title = (
@@ -1428,15 +1404,22 @@ class SurveyDataInstanceView(PermissionRequiredMixin, generic.TemplateView):
 
         children_forms_json = list(
             children_forms.values(
-                "id", "code", "title", "short_title", "description", "short_description", "active", "submission_count"
+                "id", "code", "title", "short_title", "description", "short_description", "active", "submission_count", "children"
             )
         )
 
         for child in children_forms_json:
+            child["has_children"] = bool((child["children"] or "").strip())
+            child["all_data_url"] = reverse("projects:data", kwargs={"pk": cur_form.project_id}) + "?" + urlencode({"form_id": child["id"]})
             child["fill_url"] = (
                 reverse("projects:form-fill", kwargs={"pk": child["id"]})
                 + "?" + urlencode({"parent_id": form_data.uuid})
                 if child["active"] == 1 else ""
+            )
+            child["import_url"] = (
+                reverse("projects:form-data-import", kwargs={"pk": child["id"]})
+                + "?" + urlencode({"parent_id": form_data.uuid})
+                if child["active"] == 1 and (request.user.has_perm("projects.add_formdata") or request.user.has_perm("projects.change_formdata")) else ""
             )
 
         context = {

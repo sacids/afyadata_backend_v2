@@ -1,0 +1,83 @@
+{% extends 'layouts/base.html' %}
+{% load static humanize %}
+{% block extra-css %}<link rel="stylesheet" href="{% static 'css/dataset_import.css' %}">{% endblock %}
+{% block content %}
+<main class="dataset-import" x-data="datasetImport">
+    <header class="di-header">
+        <div class="di-heading"><p class="di-eyebrow">{{ project.title }} / Dataset import</p><h1>{{ form.title }}</h1>
+            {% if parent_instance %}<p class="di-parent-context">{% if row_parents %}Opened from:{% else %}Parent:{% endif %} <a href="{{ data_url }}">{{ parent_instance.form.title }} / {{ parent_instance.title|default:parent_instance.uuid }}</a><span>{% if row_parents %}Parent links: dataset column{% else %}{{ parent_instance.uuid }}{% endif %}</span></p>{% endif %}
+        </div>
+        <div class="di-header-actions">
+            <a href="{% url 'projects:form-data-template' form.pk %}?format=csv" class="di-button" title="Download CSV template"><i class="bx bx-download" aria-hidden="true"></i> CSV</a>
+            <a href="{% url 'projects:form-data-template' form.pk %}?format=xlsx" class="di-button" title="Download Excel template"><i class="bx bx-download" aria-hidden="true"></i> Excel</a>
+            <a href="{{ data_url }}" class="di-button"><i class="bx bx-arrow-back" aria-hidden="true"></i> {% if parent_instance %}Back to Parent{% else %}Back to Data{% endif %}</a>
+        </div>
+    </header>
+    {% if error %}<p role="alert" class="di-alert di-alert-error">{{ error }}</p>{% endif %}
+    {% if batch.status == 'imported' %}
+        <section class="di-complete" aria-labelledby="di-complete-heading">
+            <i class="bx bx-check-circle di-complete-icon" aria-hidden="true"></i><h2 id="di-complete-heading">Import complete</h2>
+            <p>{{ batch.filename }}</p><p class="di-subtle">{{ batch.created_count|intcomma }} created / {{ batch.updated_count|intcomma }} updated</p>
+            <div class="di-header-actions"><a href="{{ data_url }}" class="di-button di-primary"><i class="bx bx-table" aria-hidden="true"></i> View data</a><a href="{{ import_url }}" class="di-button"><i class="bx bx-upload" aria-hidden="true"></i> Another upload</a></div>
+        </section>
+    {% else %}
+        {% if not batch %}
+        <form method="post" action="{{ import_url }}" enctype="multipart/form-data" class="di-upload-bar" :class="{ 'is-dragging': dragging, 'has-error': !!fileError }" @submit="startSubmit($event)" @dragover.prevent="dragging = true" @dragleave.prevent="if (!$el.contains($event.relatedTarget)) dragging = false" @drop.prevent="dropFile($event)" :aria-busy="submitting">
+            {% csrf_token %}
+            <div class="di-upload-heading"><i class="bx bx-cloud-upload" aria-hidden="true"></i><div><h2>Upload dataset</h2><p id="di-file-format">CSV or Excel (.xlsx) / Maximum 5 MB</p></div></div>
+            <div class="di-file-picker">
+                <input id="dataset" name="dataset" type="file" accept=".csv,.xlsx" required x-ref="fileInput" @change="selectFile($event.target.files[0])" aria-describedby="di-file-format di-file-error">
+                <label for="dataset" class="di-button"><i class="bx bx-folder-open" aria-hidden="true"></i><span x-text="fileName ? 'Change file' : 'Choose file'">Choose file</span></label>
+                <span class="di-file-name" x-text="fileName || 'No file selected'" :title="fileName" role="status">No file selected</span>
+            </div>
+            <button class="di-button di-primary" :disabled="!fileName || !!fileError || submitting"><i :class="submitting ? 'bx bx-loader-alt bx-spin' : 'bx bx-upload'" aria-hidden="true"></i> Upload dataset</button>
+            <p id="di-file-error" x-cloak x-show="fileError" x-text="fileError" class="di-field-error" role="alert"></p>
+        </form>
+        {% endif %}
+        <section class="di-dataset-preview" aria-labelledby="di-preview-heading">
+            <div class="di-section-heading"><div><h2 id="di-preview-heading" tabindex="-1">Dataset preview</h2>{% if batch %}<p class="di-subtle">{{ batch.filename }} / {{ batch.dataset.rows|length|intcomma }} rows / {{ columns|length }} columns</p>{% endif %}</div>
+                {% if batch %}<form method="post" @submit="startSubmit($event)">{% csrf_token %}<button name="action" value="discard" class="di-button" title="Discard this upload"><i class="bx bx-x" aria-hidden="true"></i> Change file</button></form>{% endif %}
+            </div>
+            {% if batch %}
+            <div class="di-dataset-scroll"><table class="di-preview-table"><thead><tr><th scope="col">Row</th><th x-cloak x-show="showReview && !mappingChanged" scope="col">Import action</th>{% for column in columns %}<th scope="col">{{ column.header }}<small>Column {{ forloop.counter }}</small></th>{% endfor %}</tr></thead><tbody>
+                <template x-for="row in datasetPageRows" :key="row.number"><tr><td class="di-row-number" x-text="row.number"></td><td x-show="showReview && !mappingChanged" class="di-record-cell"><span class="di-badge" :class="reviewFor(row.number) ? 'di-badge-success' : 'di-badge-error'" x-text="reviewFor(row.number)?.action || 'Issue'"></span><small x-text="reviewFor(row.number)?.record || ''"></small><small x-show="reviewFor(row.number)?.parent" x-text="reviewFor(row.number)?.parent || ''"></small></td><template x-for="(value, index) in row.values" :key="index"><td class="di-dataset-cell" x-text="value"></td></template></tr></template>
+            </tbody></table></div>
+            <nav class="di-dataset-pagination" aria-label="Dataset preview pages"><span class="di-subtle" x-text="'Page ' + datasetPage + ' of ' + datasetPages"></span><div><button type="button" class="di-icon-button" @click="datasetPage = Math.max(1, datasetPage - 1)" :disabled="datasetPage === 1" aria-label="Previous dataset page" title="Previous page"><i class="bx bx-chevron-left" aria-hidden="true"></i></button><button type="button" class="di-icon-button" @click="datasetPage = Math.min(datasetPages, datasetPage + 1)" :disabled="datasetPage === datasetPages" aria-label="Next dataset page" title="Next page"><i class="bx bx-chevron-right" aria-hidden="true"></i></button></div></nav>
+            {% else %}<p class="di-empty">No dataset selected.</p>{% endif %}
+        </section>
+        <section class="di-mapping" aria-labelledby="di-mapping-heading">
+            <div class="di-section-heading"><h2 id="di-mapping-heading">Column mapping</h2><span class="di-subtle" x-text="mappedCount + ' / ' + fieldCount + ' mapped'"></span></div>
+            <form method="post" id="di-mapping-form" @change="configurationChanged($event)" @submit="startSubmit($event)" :aria-busy="submitting">
+                {% csrf_token %}
+                {% if batch %}
+                <div class="di-mapping-options">
+                    <label class="di-option">Action<select name="mode" x-model="mode">
+                        {% if perms.projects.add_formdata %}<option value="create" {% if configuration.mode == 'create' %}selected{% endif %}>Add new</option>{% endif %}
+                        {% if perms.projects.change_formdata %}<option value="update" {% if configuration.mode == 'update' %}selected{% endif %}>Update matched</option>{% endif %}
+                        {% if perms.projects.add_formdata and perms.projects.change_formdata %}<option value="upsert" {% if configuration.mode == 'upsert' %}selected{% endif %}>Add or update</option>{% endif %}
+                    </select></label>
+                    <label class="di-option" x-cloak x-show="mode !== 'create'">Match by<select name="match_field">{% for field in match_fields %}<option value="{{ field.name }}" {% if configuration.match_field == field.name %}selected{% endif %}>{{ field.label }}</option>{% endfor %}</select></label>
+
+                </div>
+                {% endif %}
+                {% include 'surveys/_dataset_mapping_table.html' with fields=basic_mapping_rows %}
+                <details class="di-advanced-options">
+                    <summary><i class="bx bx-slider-alt" aria-hidden="true"></i> Advanced options<i class="bx bx-chevron-down di-disclosure" aria-hidden="true"></i></summary>
+                    {% include 'surveys/_dataset_mapping_table.html' with fields=advanced_mapping_rows %}
+                    {% if batch %}<div class="di-advanced-settings"><label class="di-option">Source date format<select name="date_format"><option value="%Y-%m-%d" {% if configuration.date_format == '%Y-%m-%d' %}selected{% endif %}>YYYY-MM-DD</option><option value="%d/%m/%Y" {% if configuration.date_format == '%d/%m/%Y' %}selected{% endif %}>DD/MM/YYYY</option><option value="%m/%d/%Y" {% if configuration.date_format == '%m/%d/%Y' %}selected{% endif %}>MM/DD/YYYY</option></select></label><label class="di-checkbox"><input type="checkbox" name="missing_na" {% if configuration.missing_na %}checked{% endif %}> Treat NA/N/A as empty in number/date fields</label></div>{% endif %}
+                </details>
+                {% if error_count %}<details open class="di-issues"><summary id="di-import-issues" tabindex="-1">{{ error_count|intcomma }} import issue{{ error_count|pluralize }}</summary><p role="alert" class="di-field-error">No data has been saved. Correct all errors before confirming.</p><div class="di-issues-scroll"><table class="di-preview-table"><thead><tr><th>Row</th><th>Field</th><th>Issue</th></tr></thead><tbody>{% for item in row_errors %}<tr><td>{{ item.row }}</td><td>{{ item.field|default:'Row' }}</td><td>{{ item.message }}</td></tr>{% endfor %}</tbody></table></div><button name="action" value="errors" class="di-button"><i class="bx bx-download" aria-hidden="true"></i> Download issues</button></details>{% endif %}
+                {% if notice_count %}<details class="di-issues"><summary>{{ notice_count|intcomma }} nonblocking notice{{ notice_count|pluralize }}</summary><div class="di-issues-scroll"><table class="di-preview-table"><thead><tr><th>Row</th><th>Field</th><th>Notice</th></tr></thead><tbody>{% for item in notices %}<tr><td>{{ item.row }}</td><td>{{ item.field }}</td><td>{{ item.message }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}
+                <div class="di-actionbar">
+                    <span class="di-subtle" role="status">{% if show_review %}<span x-show="!mappingChanged">{{ create_count|intcomma }} new / {{ update_count|intcomma }} updates{% if error_count %} / {{ error_count|intcomma }} issues{% endif %}</span><span x-cloak x-show="mappingChanged">Mapping changed. Preview needed.</span>{% endif %}</span>
+                    <div class="di-header-actions"><button name="action" value="preview" class="di-button {% if not show_review or error_count %}di-primary{% endif %}" {% if not batch %}disabled{% endif %} :disabled="submitting || !datasetRows.length"><i :class="submitting ? 'bx bx-loader-alt bx-spin' : 'bx bx-show'" aria-hidden="true"></i> Preview import</button>
+                    {% if show_review and not error_count and prepared_count %}<button type="submit" form="di-confirm-form" :disabled="mappingChanged || submitting" class="di-button di-primary"><i :class="submitting ? 'bx bx-loader-alt bx-spin' : 'bx bx-import'" aria-hidden="true"></i> Import {{ prepared_count|intcomma }} row{{ prepared_count|pluralize }}</button>{% endif %}</div>
+                </div>
+            </form>
+            {% if show_review and not error_count and prepared_count %}<form method="post" id="di-confirm-form" hidden @submit="startSubmit($event)" :aria-busy="submitting">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="confirmation_token" value="{{ configuration.confirmation_token }}"></form>{% endif %}
+        </section>
+    {% endif %}
+    {{ mapping_ui|json_script:'dataset-import-config' }}
+</main>
+{% endblock %}
+{% block extra-js %}<script src="{% static 'js/surveys/dataset_import.js' %}"></script>{% endblock %}

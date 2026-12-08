@@ -1,0 +1,43 @@
+#datatable_form { width: max-content !important; min-width: 100%; }
+#datatable_form th, #datatable_form td { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; vertical-align: middle; }
+#datatable_form_wrapper { width: 100%; min-width: 0; }
+.fd-cell-value { display: block; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-images { display: inline-flex; align-items: center; gap: 6px; }
+.fd-images a { display: inline-flex; align-items: center; min-height: 40px; }
+.fd-table-image { display: block; width: 40px; height: 40px; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 4px; background: #f9fafb; }
+.fd-table-image[hidden] { display: none; }
+.fd-image-fallback { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#datatable_form_wrapper .form-data-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    font-size: 12px;
+}
+#datatable_form_wrapper .form-data-table-toolbar { border-bottom: 1px solid #e5e7eb; }
+#datatable_form_wrapper .dataTables_length,
+#datatable_form_wrapper .dataTables_filter,
+#datatable_form_wrapper .dataTables_paginate { float: none; clear: none; margin: 0; padding: 0; text-align: left; }
+#datatable_form_wrapper .dataTables_paginate { margin-left: auto; }
+#datatable_form_wrapper .dataTables_length label,
+#datatable_form_wrapper .dataTables_filter label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+#datatable_form_wrapper .dataTables_filter { min-width: 0; max-width: 100%; }
+#datatable_form_wrapper .dataTables_filter input {
+    width: 220px;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    box-sizing: border-box;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    padding: 7px 9px;
+    font-size: 12px;
+}
+#datatable_form_wrapper .dataTables_length select { border: 1px solid #d1d5db; border-radius: 4px; padding: 6px 24px 6px 8px; font-size: 12px; }
+@media (max-width: 639px) {
+    #datatable_form_wrapper .dataTables_filter { width: 100%; order: 1; }
+    #datatable_form_wrapper .dataTables_filter label { flex-wrap: nowrap; }
+    #datatable_form_wrapper .dataTables_filter input { flex: 1; width: auto; }
+}

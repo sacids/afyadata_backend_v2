@@ -168,7 +168,7 @@
 <header class="border-b border-stone-200 bg-gradient-to-b from-white to-stone-50/70">
     <div class="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div class="min-w-0">
+            <div class="min-w-0{% if title_action %} flex-1{% endif %}">
                 {% if breadcrumbs %}
                 <nav class="mb-1 text-sm">
                     <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-stone-500">
@@ -188,9 +188,16 @@
                 </nav>
                 {% endif %}
 
-                <h1 class="py-1 text-sm font-semibold tracking-tight text-stone-900 sm:text-[1.2rem]">
-                    {{ title|default:'Dashboard' }}
-                </h1>
+                <div class="flex items-center justify-between gap-3" data-page-title-bar>
+                    <h1 class="min-w-0 py-1 text-sm font-semibold tracking-tight text-stone-900 sm:text-[1.2rem]">
+                        {{ title|default:'Dashboard' }}
+                    </h1>
+                    {% if title_action %}
+                    <a href="{{ title_action.url }}"{% if title_action.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %} class="inline-flex shrink-0 items-center gap-1.5 rounded border border-red-900 bg-red-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-900">
+                        {% if title_action.icon %}<i class="{{ title_action.icon }}" aria-hidden="true"></i>{% endif %} {{ title_action.label }}{% if title_action.new_tab %}<span class="sr-only"> (opens in a new tab)</span>{% endif %}
+                    </a>
+                    {% endif %}
+                </div>
             </div>
 
             {% if links %}

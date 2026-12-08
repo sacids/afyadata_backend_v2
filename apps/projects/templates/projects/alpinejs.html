@@ -6,6 +6,7 @@
         const forms = JSON.parse(document.getElementById('root-forms').textContent || "[]");
 
         return {
+            ...formDataActions({canDelete: {% if perms.projects.delete_formdata %}true{% else %}false{% endif %}}),
             title: "",
             description: "",
             message: '',
@@ -23,6 +24,7 @@
             form_cols: [],
             form_data: [],
             dt: null,
+            tableFormId: null,
             form_defn: {},
 
             initDataTable() {
@@ -31,49 +33,47 @@
 
                 // guard: avoid init with no columns
                 if (!Array.isArray(this.form_cols) || this.form_cols.length === 0) return;
+                const tablePreferences = this.dt && String(this.tableFormId) === String(this.activeFormId)
+                    ? {pageLength: this.dt.page.len(), search: {search: this.dt.search()}} : {};
+                this.resetDataSelection();
+                this.prepareTableColumns();
 
                 // destroy safely but keep the table structure
+                $table.off('.formDataActions');
                 if ($.fn.dataTable.isDataTable($table)) {
                     $table.DataTable().clear().destroy();
                 }
+                this.dt = null;
 
                 // rebuild thead so headers match dynamic cols
-                const thead = `<tr>${this.form_cols.map(c => `<th>${c}</th>`).join('')
-                    }</tr>`;
+                const thead = `<tr>${this.deletionTableHeaders()}${this.form_cols.map(c => `<th>${this.dataTableHeader(c)}</th>`).join('')}${this.canDeleteData ? '<th>Actions</th>' : ''}</tr>`;
                 $table.find('thead').html(thead);
                 $table.find('tbody').empty();
 
-                const columns = this.form_cols.map((_, idx) => ({
+                const columns = this.deletionTableColumns(this.form_cols.map((_, idx) => ({
                     data: idx,
                     defaultContent: "",
-                }));
+                    visible: this.tableColumns[idx].visible,
+                    render: (value, type, row) => this.renderDataTableCell(value, type, row, idx),
+                })));
 
                 this.dt = $table.DataTable({
+                    ...formDataTableOptions(),
+                    ...tablePreferences,
                     data: this.form_data || [],
                     columns,
                     processing: false,
                     autoWidth: false,
                     scrollX: false,
                     order: [],
-                    pageLength: 13,
-                    dom: `
-                        <"flex justify-between items-center py-2 border-b text-sm"
-                            <"flex gap-2 items-center"B>
-                            <"flex items-center"p>
-                        >
-                        t
-                    `,
-                    language: {
-                        search: "",
-                        info: "_PAGE_ of _PAGES_",
-                        emptyTable: "No data available",
-                    },
                     buttons: [],
                 });
+                this.tableFormId = this.activeFormId;
 
                 //make rows clickable (redirect to Django view)
                 const self = this;
-                $('#datatable_form tbody').off('click').on('click', 'tr', function () {
+                $('#datatable_form tbody').off('click.formDataNavigation').on('click.formDataNavigation', 'tr', function (event) {
+                    if ($(event.target).closest('input, button, a, label').length) return;
                     const rowData = self.dt.row(this).data();
                     if (!rowData) return;
 
@@ -83,6 +83,7 @@
 
                 // UX: show pointer cursor on rows
                 $('#datatable_form tbody').addClass('cursor-pointer');
+                this.bindDataDeletion($table);
             },
 
             parseCreatedValue(value) {
@@ -203,6 +204,7 @@
                     return;
                 }
 
+                this.prepareDataDeletion(form.id);
                 this.activeFormId = form.id;
                 this.viewMode = 'table';
 
@@ -220,6 +222,8 @@
                     this.description = data.form_title || this.description;
                     this.form_cols = Array.isArray(data.cols) ? data.cols : [];
                     this.form_data = Array.isArray(data.data) ? data.data : [];
+                    this.tableColumnKeys = data.column_keys || [];
+                    this.tableImages = data.images || {};
 
                     // rebuild the table
                     this.rebuildDataTable();
@@ -231,8 +235,14 @@
                 }
             },
 
-            exportData(form_id) {
-                window.location.href = `/projects/forms/${form_id}/data/export${this.buildLangQuery()}`;
+            get activeFormHasChildren() {
+                return !!this.forms.find(form => String(form.id) === String(this.activeFormId))?.has_children;
+            },
+
+            exportData(form_id, includeChildren = false) {
+                const query = new URLSearchParams(this.buildLangQuery());
+                if (includeChildren) query.set('include_children', '1');
+                window.location.href = `/projects/forms/${form_id}/data/export?${query.toString()}`;
             },
 
             //load form_defn
