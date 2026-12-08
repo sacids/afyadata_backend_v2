@@ -622,7 +622,62 @@ class KnowledgeBase(models.Model):
         return self.title
 
 
+class ProjectCSVFile(models.Model):
+    """CSV choice-list files attached to a project (ODK select_from_file)."""
 
+    SOURCE_CHOICES = (("uploaded", "Uploaded"), ("generated", "Generated"))
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        "Project", related_name="csv_files", on_delete=models.CASCADE
+    )
+    name = models.CharField(
+        max_length=100,
+        help_text="Identifier used in XLSForm, e.g. 'species_list' -> select_one_from_file species_list.csv",
+    )
+    title = models.CharField(max_length=150, blank=True)
+    description = models.TextField(blank=True, null=True)
+
+    source_type = models.CharField(max_length=20, choices=SOURCE_CHOICES, default="uploaded")
+    file = models.FileField(upload_to="project_csv/", null=True, blank=True)
+
+    # For generated files: describes what to query.
+    # {
+    #   "model": "form_data" | "knowledge_base" | "project_members",
+    #   "form_uuid": "...",                       # optional filter
+    #   "filters": {"status": "finalized"},       # optional filter
+    #   "columns": [
+    #     {"key": "uuid",                 "header": "name"},
+    #     {"key": "form_data.species",    "header": "label"},
+    #     {"key": "form_data.family",     "header": "family"}
+    #   ]
+    # }
+    query_spec = models.JSONField(null=True, blank=True)
+
+    last_generated_at = models.DateTimeField(null=True, blank=True)
+
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_by = models.ForeignKey(
+        User, on_delete=models.DO_NOTHING,
+        related_name="csv_files_created", null=True, blank=True,
+    )
+    
+    @property
+    def version(self):
+        """Timestamp-based version string. Bumps on every save (matches
+        FormDefinition.int_updated_at convention)."""
+        return self.updated_at.strftime("%Y%m%d%H%M%S") if self.updated_at else ""
+
+    class Meta:
+        db_table = "ad_project_csv_files"
+        unique_together = [("project", "name")]
+        indexes = [models.Index(fields=["project", "name", "is_active"])]
+        verbose_name = "Project CSV File"
+
+    def __str__(self):
+        return f"{self.project_id}:{self.name}"
 
 
 

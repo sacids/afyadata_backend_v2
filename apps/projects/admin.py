@@ -422,7 +422,52 @@ class FormDataFilterAdmin(admin.ModelAdmin):
     list_display = ('name', 'form', 'created_at', 'updated_at')
     list_filter = ('form__project', 'form')
     search_fields = ('name', 'filter_text', 'description')
-    filter_horizontal = ('permitted_groups', 'permitted_users')   
+    filter_horizontal = ('permitted_groups', 'permitted_users') 
+    
+    
+
+
+@admin.register(ProjectCSVFile)
+class ProjectCSVFileAdmin(admin.ModelAdmin):
+    list_display = (
+        "name", "title", "project", "source_type",
+        "is_active", "size", "updated_at",
+    )
+    list_filter = ("source_type", "is_active")
+    search_fields = ("name", "title", "project__title", "description")
+    ordering = ("-updated_at",)
+    readonly_fields = ("id", "created_at", "updated_at", "version_display")
+    list_per_page = 50
+    # `autocomplete_fields` needs ProjectAdmin.search_fields to exist;
+    # drop this line if ProjectAdmin isn't already configured that way.
+    #autocomplete_fields = ("project",)
+
+    fieldsets = (
+        (None, {
+            "fields": ("id", "project", "name", "title", "description"),
+        }),
+        ("File", {
+            "fields": ("source_type", "file", "is_active"),
+        }),
+        ("Audit", {
+            "fields": (
+                "created_by", "created_at", "updated_at", "version_display",
+            ),
+        }),
+    )
+
+    @admin.display(description="Size (bytes)")
+    def size(self, obj):
+        return obj.file.size if obj.file else 0
+
+    @admin.display(description="Version")
+    def version_display(self, obj):
+        return obj.version
+
+    def save_model(self, request, obj, form, change):
+        if not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)  
 
 
 

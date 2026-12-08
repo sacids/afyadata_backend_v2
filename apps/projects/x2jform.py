@@ -99,7 +99,7 @@ def get_item(item, choice_map, row_index=None):
     if "constraint_message" in item:
         item["constraint_message::Default"] = item["constraint_message"]
 
-    if type in ["select_one", "select", "select_multiple", "rank"]:
+    if type in ["select_one", "select", "select_multiple", "rank", "select_one_from_file", "select_multiple_from_file"]:
         if len(tmp) == 1:
             name_info = item.get("name", "UNKNOWN")
             raise TypeError(
@@ -108,6 +108,7 @@ def get_item(item, choice_map, row_index=None):
 
         if len(tmp) > 1:
             # print('key in select', tmp[1])
+            #item["file"] = tmp[1].strip()
             if tmp[1].lower().endswith(".sql"):
                 key = tmp[1]
                 item["type"] = "select_db"
@@ -116,6 +117,11 @@ def get_item(item, choice_map, row_index=None):
                         f"Invalid field '{item.get('name', 'UNKNOWN')}' at row {row_index}: SQL file '{key}' not found in choice_map"
                     )
                 item["options"] = choice_map[key]
+            elif tmp[1].strip().lower().endswith(".csv"):
+                filename = tmp[1].strip()
+                item["file"] = filename
+                if filename in choice_map:
+                    item["options"] = choice_map[filename]
             elif tmp[1].strip() in choice_map:
                 key = tmp[1]
                 item["options"] = choice_map[key]

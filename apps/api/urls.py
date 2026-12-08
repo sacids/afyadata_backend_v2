@@ -12,6 +12,8 @@ from .v1.form_reactions import *
 from .v1.workflows import WorkflowSyncViewSet
 from .v1.language import LanguageViewSet, LanguageVersionViewSet, language_export, bulk_upload
 
+from .v1.csv_files import ProjectCSVFileViewSet
+
 app_name = 'api'
 
 
@@ -79,5 +81,20 @@ urlpatterns = [
     
     
     path('v1/workflow-sync/', WorkflowSyncViewSet.as_view({'get': 'list', 'post': 'create'}), name='workflow-sync'),
+    
+    
+    
+    
+
+
+    path("v1/project/<str:project_id>/files",ProjectCSVFileViewSet.as_view({"get": "list"}),),
+    path("v1/project/<str:project_id>/files/upload",ProjectCSVFileViewSet.as_view({"post": "upload"}),),
+    path("v1/project/<str:project_id>/files/<str:name>/download",ProjectCSVFileViewSet.as_view({"get": "download"}),),
+    path("v1/project/<str:project_id>/files/<str:name>",
+        ProjectCSVFileViewSet.as_view({
+            "get": "retrieve_by_name",
+            "delete": "deactivate",
+        }),
+    ),
   
 ]
