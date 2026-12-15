@@ -135,7 +135,10 @@ def get_item(item, choice_map, row_index=None):
 
     if type in ["select_one_from_file", "select_multiple_from_file"]:
         if len(tmp) > 1:
-            item["options"] = tmp[1].strip()
+            filename = tmp[1].strip()
+            item["file"] = filename
+            if filename in choice_map:
+                item["options"] = choice_map[filename]
             if len(tmp) == 3 and tmp[2].strip() == "or_other":
                 item["or_other"] = "1"
         else:
