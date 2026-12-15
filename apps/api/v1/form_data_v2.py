@@ -504,7 +504,7 @@ class FormDataView(viewsets.ViewSet):
             defaults = {
                 "form_data": data["form_data"],
                 "original_uuid": data.get("original_uuid", uuid),
-                "parent_id": data.get("parent_uuid"),
+                "parent_id": data.get("parent_id"),
                 "title": data.get("title", ""),
                 "created_by_name": data.get("created_by_name", ""),
                 "form_id": form_id,
