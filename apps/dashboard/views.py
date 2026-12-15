@@ -26,7 +26,7 @@ class DashboardView(generic.TemplateView):
     extra_context = {
         "title_action": {
             "label": "Disease Prevalence",
-            "url": "https://w8.ooda.work",
+            "url": "https://atlas.ohepp-afyadata.org/",
             "icon": "bx bx-line-chart",
             "new_tab": True,
         },

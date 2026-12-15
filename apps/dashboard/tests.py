@@ -14,7 +14,7 @@ class DashboardTests(SimpleTestCase):
 
     def test_disease_prevalence_link_opens_in_new_tab(self):
         html = render_to_string("dashboard/index.html", self.context)
-        self.assertIn('href="https://w8.ooda.work" target="_blank" rel="noopener noreferrer"', html)
+        self.assertIn('href="https://atlas.ohepp-afyadata.org/" target="_blank" rel="noopener noreferrer"', html)
         self.assertIn('class="bx bx-line-chart"', html)
         self.assertIn("Disease Prevalence", html)
         self.assertLess(html.index("Disease Prevalence"), html.index('xl:grid-cols-4'))
@@ -22,7 +22,7 @@ class DashboardTests(SimpleTestCase):
         self.assertIn("Disease Prevalence", title_bar)
         self.assertLess(title_bar.index('<h1'), title_bar.index("Disease Prevalence"))
         self.assertIn('flex items-center justify-between gap-3', html)
-        self.assertEqual(html.count('href="https://w8.ooda.work"'), 1)
+        self.assertEqual(html.count('href="https://atlas.ohepp-afyadata.org/"'), 1)
         self.assertNotIn('dash-toolbar', html)
 
     def test_dashboard_shows_charts_without_attached_reference_image(self):
