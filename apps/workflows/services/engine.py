@@ -12,7 +12,7 @@ from apps.workflows.models import (
     WorkflowActionLog,
     WorkflowState,
 )
-
+from apps.audit.services import log_event
 logger = logging.getLogger(__name__)
 
 
@@ -216,6 +216,27 @@ class WorkflowEngine:
                 "label": transition.get("label", to_state),
                 "allow_offline": transition.get("allow_offline", True),
             },
+        )
+        
+        log_event(
+            self.form_data,                                  
+            action_type="workflow",
+            action_code=transition["action"],
+            action_label=transition.get("label", to_state),
+            description=f"Workflow moved from '{from_state}' to '{to_state}'.",
+            actor=self.user,
+            payload={
+                "workflow": {
+                    "from": from_state,
+                    "to": to_state,
+                    "action": transition["action"],
+                    "allow_offline": transition.get("allow_offline", True),
+                    "transition_form_uuid": (
+                        transition_form_data.uuid if transition_form_data else None
+                    ),
+                }
+            },
+            workflow_action_log=log,
         )
 
         return TransitionResult(success=True, workflow=wf, log=log)

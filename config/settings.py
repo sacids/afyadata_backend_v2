@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.api",
     "apps.workflows",
+    "apps.audit",
     # libs
     "rest_framework_simplejwt",
     "rest_framework",
