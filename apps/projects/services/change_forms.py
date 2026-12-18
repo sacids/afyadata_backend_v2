@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.projects.lookup_utils import _LookupEvaluator
 from apps.projects.models import FormData, FormDefinition
+from apps.audit.services import log_event
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def apply_change_form(instance: FormData) -> list[FormData]:
     new_instance.pk = None
     new_instance.id = None
     new_instance.uuid = str(uuid.uuid4())
-    new_instance.original_uuid = target.uuid
+    new_instance.original_uuid = target.original_uuid
     new_instance.created_at = timezone.now()
     new_instance.created_by = instance.created_by or target.created_by
     new_instance.deleted = 0
@@ -89,6 +90,59 @@ def apply_change_form(instance: FormData) -> list[FormData]:
     new_instance.form_data = updated_form_data
     new_instance.save()
     logger.info("Created new cloned record UUID=%s from target UUID=%s", new_instance.uuid, target.uuid)
+    
+    changed_keys = [
+        k for k in evaluated.keys()
+        if not k.startswith("meta__") and k != "tag_prefix"
+    ]
+    
+    log_event(
+        target,
+        action_type="change_request",
+        action_code="superseded",
+        action_label="Superseded by change request",
+        description=f"Record replaced by clone {new_instance.uuid}.",
+        actor=instance.created_by,
+        payload={"change": {
+            "role": "target",
+            "change_request_uuid": instance.uuid,
+            "new_instance_uuid": new_instance.uuid,
+            "changed_keys": changed_keys,
+        }},
+    )
+
+    # 2. On the new clone
+    log_event(
+        new_instance,
+        action_type="change_request",
+        action_code="clone_created",
+        action_label="Created via change request",
+        description=f"Cloned from {target.uuid} via change request {instance.uuid}.",
+        actor=instance.created_by,
+        payload={"change": {
+            "role": "clone",
+            "change_request_uuid": instance.uuid,
+            "previous_instance_uuid": target.uuid,
+            "changed_keys": changed_keys,
+        }},
+    )
+
+    # 3. On the change request record itself (separate lineage)
+    log_event(
+        instance,
+        action_type="change_request",
+        action_code="processed",
+        action_label="Change request processed",
+        description=form_data.get("meta__msg", ""),
+        actor=instance.created_by,
+        payload={"change": {
+            "role": "change_request",
+            "target_uuid": target.uuid,
+            "new_instance_uuid": new_instance.uuid,
+            "success": True,
+        }},
+    )
+
 
     # Tag the change request record itself
     form_data["meta__tag"] = f"{tag_prefix}_success"

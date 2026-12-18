@@ -380,6 +380,16 @@ class FormData(models.Model):
     @property
     def int_updated_at(self):
         return self.updated_at.strftime("%Y%m%d%H%M%S")
+    
+    @property
+    def lineage_uuid(self) -> str:
+        """Stable identifier that survives clones. Use this as the log key."""
+        return self.original_uuid or self.uuid
+
+    @property
+    def is_lineage_root(self) -> bool:
+        return self.original_uuid in (None, "")
+    
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)

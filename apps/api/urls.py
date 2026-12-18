@@ -13,7 +13,7 @@ from .v1.workflows import WorkflowSyncViewSet
 from .v1.language import LanguageViewSet, LanguageVersionViewSet, language_export, bulk_upload
 
 from .v1.csv_files import ProjectCSVFileViewSet
-
+from .v1.instance_log import InstanceLogView
 app_name = 'api'
 
 
@@ -83,7 +83,7 @@ urlpatterns = [
     path('v1/workflow-sync/', WorkflowSyncViewSet.as_view({'get': 'list', 'post': 'create'}), name='workflow-sync'),
     
     
-    
+    path("v1/instance-logs", InstanceLogView.as_view({"get": "retrieve"}), name="instance-logs",),
     
 
 

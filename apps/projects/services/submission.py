@@ -2,6 +2,7 @@
 import logging
 from dataclasses import dataclass, field
 
+from apps.audit.services import log_event
 from apps.projects.models import FormData, FormDefinition
 from apps.projects.services.change_forms import apply_change_form
 from apps.workflows.models import FormDataWorkflow, WorkflowActionLog
@@ -39,6 +40,21 @@ def process_submission(instance: FormData, is_new: bool, user) -> SubmissionEffe
 
     effects = SubmissionEffects(instance=instance)
     engine = WorkflowEngine(instance, user=user)
+    
+    
+    if is_new:
+        log_event(
+            instance,
+            action_type="submission",
+            action_code="created",
+            action_label="Form submitted",
+            description=f"New {form_role} submission.",
+            actor=user,
+            payload={"submission": {
+                "form_id": str(form_id),
+                "form_role": form_role,
+            }},
+        )
 
     # 1. Initialize workflow on new root/child/workflow/change submissions
     if is_new and engine.is_enabled:
